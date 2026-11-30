@@ -188,6 +188,8 @@ export const authAPI = {
 // VIN API functions
 export const vinAPI = {
   getDetails: (vinNumber) => api.get(`/vin/${vinNumber}`),
+  // Decode only (same checks as Car Intake); creates no Car Intake draft.
+  decode: (vinNumber) => api.get(`/vin/decode/${vinNumber}`),
 };
 
 // Upload API functions
