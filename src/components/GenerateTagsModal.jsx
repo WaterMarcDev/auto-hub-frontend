@@ -21,6 +21,16 @@ const MAX_TAGS_PER_BATCH = 1000;
 
 const formatTagCode = (n) => `${TAG_PREFIX}${String(n).padStart(TAG_DIGITS, "0")}`;
 
+// Today's date in New Jersey (MM/DD/YYYY), the generated date the tags get
+// (same format as the Asset Tags list "Generated On" column).
+const generatedOnText = () =>
+    new Date().toLocaleDateString("en-US", {
+        timeZone: "America/New_York",
+        month: "2-digit",
+        day: "2-digit",
+        year: "numeric",
+    });
+
 // Only digits can be typed into the range boxes.
 const digitsOnly = (v) => String(v ?? "").replace(/\D/g, "");
 
@@ -57,7 +67,7 @@ const GenerateTagsModal = ({ visible, onCancel, onSuccess }) => {
             const res = await assetTagsAPI.generate(payload);
             const data = res?.data || {};
             message.success(
-                `Generated ${data.inserted ?? payload.end - payload.start + 1} tags (${formatTagCode(payload.start)} – ${formatTagCode(payload.end)})`
+                `Generated ${data.inserted ?? payload.end - payload.start + 1} tags (${formatTagCode(payload.start)} – ${formatTagCode(payload.end)}) on ${generatedOnText()}`
             );
 
             onCancel?.();
@@ -151,6 +161,12 @@ const GenerateTagsModal = ({ visible, onCancel, onSuccess }) => {
                         ? `Will create ${end - start + 1} tag(s): ${formatTagCode(start)} – ${formatTagCode(end)}`
                         : `Tags are numbered ${formatTagCode(1)}, ${formatTagCode(2)}, … (up to ${MAX_TAGS_PER_BATCH} per batch).`}
                 </Typography.Text>
+                {/* The date the tags are generated (saved on each tag and shown
+                    in the list's "Generated On" column). */}
+                <div style={{ marginTop: 8 }}>
+                    <Typography.Text type="secondary">Generated on: </Typography.Text>
+                    <Typography.Text strong>{generatedOnText()}</Typography.Text>
+                </div>
             </Form>
 
         </Modal>

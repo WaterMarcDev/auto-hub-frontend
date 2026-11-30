@@ -18,7 +18,6 @@ import { SearchOutlined } from "@ant-design/icons";
 import { carIntakeAPI, uploadAPI } from "../../utils/api";
 import { useAuth } from "../../hooks/useAuth";
 import ExtractElementsModal from "../../components/Scrap/ExtractElementsModal";
-import usePersistedColumns from "../../components/Scrap/usePersistedColumns";
 import { useNavigate } from "react-router-dom";
 import TitleBox from "../../components/TitleBox";
 import getStatusColor from "../../utils/statusColors";
@@ -382,11 +381,19 @@ const ScrapList = () => {
       ? String(col.dataIndex[0])
       : String(col.dataIndex || "");
 
-  // Column choice is remembered across refreshes (localStorage).
-  const [visibleColumns, setVisibleColumns] = usePersistedColumns(
-    "autohub.columns.scrapCarList",
+  // Visible columns: every column again after a page refresh (the choice is
+  // not remembered, like every other list). A choice saved by the older
+  // version of this page is cleared.
+  const [visibleColumns, setVisibleColumns] = useState(() =>
     allColumns.map((c) => getColKey(c))
   );
+  useEffect(() => {
+    try {
+      window.localStorage.removeItem("autohub.columns.scrapCarList");
+    } catch {
+      // storage unavailable: nothing to clear
+    }
+  }, []);
 
   const toggleColumn = (key, checked) => {
     setVisibleColumns((prev) => {

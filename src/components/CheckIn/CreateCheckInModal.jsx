@@ -21,7 +21,7 @@ import NumericInput from "../NumericInput";
 import UnitInput from "../UnitInput";
 import PersonsDetailsModal from "./PersonsDetailsModal";
 import { emptyPerson, isPersonComplete } from "../../utils/checkInPersons";
-import { customerAPI, checkInAPI, uploadAPI } from "../../utils/api";
+import { customerAPI, checkInAPI, uploadAPI, entryFeeAPI } from "../../utils/api";
 import { useAuth } from "../../hooks/useAuth";
 import { displayPhone } from "../../utils/phone";
 
@@ -140,6 +140,21 @@ const CreateCheckInModal = ({ open, onClose, onCreated, preSelectedCustomer }) =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchValue]);
 
+  // Amount: the current fee from Entry Fee Settings, loaded each time the
+  // modal opens (so an updated fee shows straight away). Only fills the box
+  // if nobody has typed an amount yet; $2 stays if the fee can't be loaded.
+  const loadEntryFee = async () => {
+    try {
+      const res = await entryFeeAPI.get();
+      const fee = Number(res.data?.setting?.entryFee);
+      if (!Number.isFinite(fee) || fee < CHECKIN_AMOUNT_MIN || fee > CHECKIN_AMOUNT_MAX) return;
+      if (form.isFieldTouched("amount")) return;
+      form.setFieldsValue({ amount: fee });
+    } catch (err) {
+      console.error("Could not load the entry fee:", err);
+    }
+  };
+
   // Every time the modal opens it starts as a new, empty check-in: nothing
   // from the previous check-in (customer, search text, payment, signature,
   // persons...) is kept, whether it was saved or cancelled.
@@ -153,6 +168,7 @@ const CreateCheckInModal = ({ open, onClose, onCreated, preSelectedCustomer }) =
       setPersonsOpen(false);
       setSignatureKey((k) => k + 1);
       loadCheckedInToday();
+      loadEntryFee();
       form.setFieldsValue({
         amount: 2,
         numberOfPersons: 0,
