@@ -10,7 +10,16 @@ import {
   SearchOutlined,
   CloseCircleOutlined,
 } from "@ant-design/icons";
-import { makeAPI, modelAPI, trimAPI, inventoryAPI } from "../../utils/api";
+import { makeAPI, modelAPI, trimAPI, inventoryAPI, partAPI } from "../../utils/api";
+
+// Code dropdown search: spaces ignored; a number also finds its padded code
+// ("  21" -> 021).
+const matchCodeOption = (input, option) => {
+  const text = String(input ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  if (!text) return true;
+  if (/^[0-9]{1,9}$/.test(text) && option?.value === String(Number(text)).padStart(3, "0")) return true;
+  return String(option?.label ?? "").toLowerCase().includes(text);
+};
 import TitleBox from "../../components/TitleBox";
 import PageContentWrapper from "../../components/PageContentWrapper";
 import AddInventoryModal from "../../components/AddInventoryModal";
@@ -18,6 +27,11 @@ import AddInventoryModal from "../../components/AddInventoryModal";
 const MasterList = () => {
   const [loading, setLoading] = useState(false);
   const [parts, setParts] = useState([]);
+  // Code dropdown: every part code ("021 — Fuel Tank"); the chosen code is
+  // also kept in a ref so every reload (paging, other filters) includes it.
+  const [codeOptions, setCodeOptions] = useState([]);
+  const [selectedCode, setSelectedCode] = useState(null);
+  const selectedCodeRef = useRef(null);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [total, setTotal] = useState(0);
@@ -106,6 +120,7 @@ const MasterList = () => {
       if (model) params.model = model;
       if (trim) params.trim = trim;
       if (stock && stock !== "all") params.saleStatus = stock;
+      if (selectedCodeRef.current) params.partCode = selectedCodeRef.current;
 
       const res = await inventoryAPI.getPartsMaster(params);
       const data = res.data || res;
@@ -131,6 +146,21 @@ const MasterList = () => {
     // onChange) already loads the new page size with the search and filters,
     // and re-running this unfiltered load wiped the search results (QA 040).
     loadMakes();
+    // All assigned codes, in code order (= alphabetical), for the dropdown.
+    (async () => {
+      try {
+        const res = await partAPI.getAll({ limit: 1000 });
+        const list = res?.data?.parts || [];
+        setCodeOptions(
+          list
+            .filter((p) => p.code)
+            .sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true }))
+            .map((p) => ({ value: p.code, label: `${p.code} — ${p.name}` }))
+        );
+      } catch (err) {
+        console.error("Failed to load part codes", err);
+      }
+    })();
     (async () => {
       try {
         const params = { page: 1, limit, saleStatus: "available" };
@@ -219,7 +249,7 @@ const MasterList = () => {
           >
             <Space.Compact style={{ flex: 1, maxWidth: 600 }} size="middle">
               <Input
-                placeholder="Search part name..."
+                placeholder="Search part name or code..."
                 value={searchInput}
                 onChange={(e) => {
                   setSearchInput(e.target.value);
@@ -250,6 +280,23 @@ const MasterList = () => {
             </Space.Compact>
 
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              {/* Part code: shows every item of that part, any make / model / year. */}
+              <Select
+                allowClear
+                showSearch
+                placeholder="Code"
+                options={codeOptions}
+                filterOption={matchCodeOption}
+                style={{ minWidth: 200 }}
+                popupMatchSelectWidth={false}
+                value={selectedCode}
+                onChange={(val) => {
+                  selectedCodeRef.current = val || null;
+                  setSelectedCode(val || null);
+                  fetchParts(1, limit, searchInput, selectedMake, selectedModel, selectedTrim);
+                }}
+              />
+
               <Select
                 allowClear
                 placeholder="Make"
@@ -328,6 +375,8 @@ const MasterList = () => {
               <Button
                 onClick={() => {
                   // clear all filters and search
+                  selectedCodeRef.current = null;
+                  setSelectedCode(null);
                   setSearchInput("");
                   setSearch("");
                   setSelectedMake(null);
@@ -382,6 +431,17 @@ const MasterList = () => {
                 minWidth: 80,
                 fixed: "left",
                 render: (_, __, i) => (page - 1) * limit + i + 1,
+              },
+              {
+                // Master part code (Fuel Tank = 001): search it above to see
+                // every Fuel Tank, any make / model / year.
+                title: "Code",
+                dataIndex: "partCode",
+                key: "partCode",
+                width: 80,
+                minWidth: 80,
+                fixed: "left",
+                render: (v) => v || "N/A",
               },
               {
                 title: "Part Name",

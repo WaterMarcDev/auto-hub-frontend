@@ -178,6 +178,7 @@ const CustomerRegister = () => {
                                     <Form.Item
                                         label="First Name"
                                         name="firstName"
+                                        required
                                         rules={[
                                             { required: true, whitespace: true, message: "First name is required" },
                                             { max: NAME_MAX_LENGTH, message: `First name can be at most ${NAME_MAX_LENGTH} characters` },
@@ -191,11 +192,12 @@ const CustomerRegister = () => {
                                         label="Last Name"
                                         name="lastName"
                                         rules={[
-                                            { required: true, whitespace: true, message: "Last name is required" },
+                                            // Optional; only spaces is not a name.
+                                            { whitespace: true, message: "Last name cannot be only spaces" },
                                             { max: NAME_MAX_LENGTH, message: `Last name can be at most ${NAME_MAX_LENGTH} characters` },
                                         ]}
                                     >
-                                        <Input placeholder="Enter Last Name" maxLength={NAME_MAX_LENGTH} />
+                                        <Input placeholder="Enter Last Name (optional)" maxLength={NAME_MAX_LENGTH} />
                                     </Form.Item>
                                 </Col>
                             </Row>
@@ -206,9 +208,12 @@ const CustomerRegister = () => {
                                         label="Mobile No."
                                         name="mobileNo"
                                         normalize={normalizePhone}
-                                        rules={[usPhoneRule]}
+                                        rules={[
+                                            { required: true, message: "Mobile number is required" },
+                                            usPhoneRule,
+                                        ]}
                                     >
-                                        <Input placeholder={`${US_PHONE_PLACEHOLDER} (optional)`} maxLength={US_PHONE_MAX_LENGTH} inputMode="tel" />
+                                        <Input placeholder={US_PHONE_PLACEHOLDER} maxLength={US_PHONE_MAX_LENGTH} inputMode="tel" />
                                     </Form.Item>
                                 </Col>
                                 <Col span={12}>
@@ -228,14 +233,18 @@ const CustomerRegister = () => {
                                     <Form.Item
                                         label="ID Proof Type"
                                         name="idProofType"
-                                        rules={[
-                                            { required: true, message: "Please select the ID proof type" },
-                                        ]}
                                     >
+                                        {/* Optional. */}
                                         <Select
-                                            placeholder="Select a US ID type"
+                                            allowClear
+                                            placeholder="Select a US ID type (optional)"
                                             options={US_ID_PROOF_TYPES.map((t) => ({ value: t.value, label: t.value }))}
-                                            onChange={() => {
+                                            onChange={(value) => {
+                                                // Type cleared: the number goes too (no number without a type).
+                                                if (!value) {
+                                                    form.setFieldsValue({ idProofNumber: undefined });
+                                                    return;
+                                                }
                                                 // Re-check the number against the new type.
                                                 if (form.getFieldValue("idProofNumber")) form.validateFields(["idProofNumber"]);
                                             }}
@@ -250,7 +259,7 @@ const CustomerRegister = () => {
                                         normalize={normalizeIdProofNumber}
                                         extra={idProofType ? `${idProofType.value}: ${idProofType.hint}` : undefined}
                                         rules={[
-                                            { required: true, message: "Please enter ID proof number" },
+                                            // Optional; when given it must match the ID type.
                                             ({ getFieldValue }) => ({
                                                 validator: (_, value) => {
                                                     if (!value) return Promise.resolve();
@@ -279,12 +288,7 @@ const CustomerRegister = () => {
                                     <Form.Item
                                         label="ID Proof Image"
                                         name="idProofImage"
-                                        rules={[
-                                            {
-                                                required: true,
-                                                message: "Please upload ID proof image",
-                                            },
-                                        ]}
+                                        // Optional.
                                     >
                                         <div
                                             style={{
@@ -358,9 +362,7 @@ const CustomerRegister = () => {
                                     <Form.Item
                                         label="Signature"
                                         name="signatureImage"
-                                        rules={[
-                                            { required: true, message: "Please draw the signature and click Save Signature" },
-                                        ]}
+                                        // Optional.
                                     >
                                         <div style={{ minHeight: 220 }}>
                                             <SignatureCanvas

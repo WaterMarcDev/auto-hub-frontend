@@ -30,7 +30,7 @@ const ViewTagModal = ({ visible, onClose, tag }) => {
                     </Descriptions.Item>
 
                     <Descriptions.Item label="Inventory ID">
-                        {tag.inventoryId || '-'}
+                        {tag.inventoryId || 'N/A'}
                     </Descriptions.Item>
 
                     <Descriptions.Item label="Generated On">

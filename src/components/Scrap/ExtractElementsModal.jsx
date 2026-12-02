@@ -1,10 +1,15 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Table, Checkbox, Input, Select, Button, Alert, Tag, Typography, message } from "antd";
 import { carIntakeAPI, elementAPI } from "../../utils/api";
 import UnitInput from "../UnitInput";
 import NumericInput from "../NumericInput";
 
 const { Text } = Typography;
+
+// One message at a time: each new message replaces the previous one, so
+// repeated clicks never stack up several error messages.
+const MESSAGE_KEY = "extract-elements-modal";
+const showMessage = (type, content) => message[type]({ key: MESSAGE_KEY, content });
 
 // Same rules as the server (auto-hub-backend/services/carScrap.service.js).
 const QUALITY_OPTIONS = ["Good", "Average", "OK", "Broken", "Scratches"];
@@ -51,6 +56,9 @@ const toTitle = (s) => String(s || "").replace(/([a-z])([A-Z])/g, "$1 $2").repla
 const ExtractElementsModal = ({ open, car, mode = "scrap", onCancel, onDone }) => {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Set at once on click (state updates only after a re-render), so a
+  // double click sends one request, not two.
+  const savingRef = useRef(false);
   const [elements, setElements] = useState([]);
   const [rows, setRows] = useState({});
   const [parts, setParts] = useState([]);
@@ -115,10 +123,11 @@ const ExtractElementsModal = ({ open, car, mode = "scrap", onCancel, onDone }) =
         : null;
 
   const handleSubmit = async () => {
+    if (savingRef.current) return; // already saving: ignore extra clicks
     setSubmitted(true);
-    if (selected.length === 0) return message.error("Select at least one extracted element.");
-    if (selected.some((el) => hasRowError(el._id))) return message.error("Fix the highlighted fields of the selected elements.");
-    if (mode === "scrap" && remarksError) return message.error(remarksError);
+    if (selected.length === 0) return showMessage("error", "Select at least one extracted element.");
+    if (selected.some((el) => hasRowError(el._id))) return showMessage("error", "Fix the highlighted fields of the selected elements.");
+    if (mode === "scrap" && remarksError) return showMessage("error", remarksError);
 
     const payload = {
       elements: selected.map((el) => {
@@ -134,19 +143,29 @@ const ExtractElementsModal = ({ open, car, mode = "scrap", onCancel, onDone }) =
       removePartIds,
     };
 
+    savingRef.current = true;
     setSaving(true);
     try {
       if (mode === "scrap") {
         await carIntakeAPI.moveToScrapped(car._id, { ...payload, scrapRemarks: remarksTrimmed });
-        message.success("Elements saved and car moved to Scrapped");
+        showMessage("success", "Elements saved and car moved to Scrapped");
       } else {
         await carIntakeAPI.addScrapElements(car._id, payload);
-        message.success("Elements added");
+        showMessage("success", "Elements added");
       }
       onDone?.();
     } catch (err) {
-      message.error(err.response?.data?.message || err.message);
+      const text = err.response?.data?.message || err.message;
+      if (mode === "scrap" && err.response?.status === 409) {
+        // The car was already moved (e.g. from another screen): close and
+        // refresh the list instead of leaving the modal open.
+        showMessage("info", text);
+        onDone?.();
+      } else {
+        showMessage("error", text);
+      }
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -333,7 +352,7 @@ const ExtractElementsModal = ({ open, car, mode = "scrap", onCancel, onDone }) =
         <Button onClick={onCancel} style={{ marginRight: 8 }}>
           Cancel
         </Button>
-        <Button type="primary" danger={mode === "scrap"} loading={saving} disabled={loading} onClick={handleSubmit}>
+        <Button type="primary" danger={mode === "scrap"} loading={saving} disabled={loading || saving} onClick={handleSubmit}>
           {mode === "scrap" ? `Save & Move To Scrapped (${selected.length})` : `Save Elements (${selected.length})`}
         </Button>
       </div>

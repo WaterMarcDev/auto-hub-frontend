@@ -101,25 +101,25 @@ const WaiverDetails = () => {
               <Descriptions.Item label="Created Date">
                 {customer.createdAt
                   ? dayjs(customer.createdAt).format("MMMM DD, YYYY hh:mm A")
-                  : "-"}
+                  : "N/A"}
               </Descriptions.Item>
               <Descriptions.Item label="Full Name">
                 <span style={{ overflowWrap: "anywhere" }}>
-                  {[customer.firstName, customer.lastName].filter(Boolean).join(" ") || "-"}
+                  {[customer.firstName, customer.lastName].filter(Boolean).join(" ") || "N/A"}
                 </span>
               </Descriptions.Item>
               <Descriptions.Item label="Phone Number">
-                {displayPhone(customer.mobileNo, "-")}
+                {displayPhone(customer.mobileNo, "N/A")}
               </Descriptions.Item>
               <Descriptions.Item label="Date">
                 {customer.waiverDate
                   ? dayjs(customer.waiverDate).format(WAIVER_DATE_FORMAT)
-                  : "-"}
+                  : "N/A"}
               </Descriptions.Item>
               {SHOW_EXTRA_WAIVER_FIELDS && (
                 <Descriptions.Item label="Email">
                   <span style={{ overflowWrap: "anywhere" }}>
-                    {customer.email || "-"}
+                    {customer.email || "N/A"}
                   </span>
                 </Descriptions.Item>
               )}
@@ -137,12 +137,12 @@ const WaiverDetails = () => {
             <Descriptions bordered column={2}>
               <Descriptions.Item label="ID Proof Type">
                 <span style={{ overflowWrap: "anywhere" }}>
-                  {customer.idProofType || "-"}
+                  {customer.idProofType || "N/A"}
                 </span>
               </Descriptions.Item>
               <Descriptions.Item label="ID Number">
                 <span style={{ overflowWrap: "anywhere" }}>
-                  {customer.idProofNumber || "-"}
+                  {customer.idProofNumber || "N/A"}
                 </span>
               </Descriptions.Item>
             </Descriptions>

@@ -672,8 +672,12 @@ const CarIntakeList = () => {
                 onChange={handleStatusChange}
                 allowClear
                 style={{ width: "100%" }}
+                // "Intake", "Towed" and "Sold" are not offered: no car reaches
+                // them in the app (new cars start at VIN Fetched, the Junk Car
+                // hand-off that created "intake" cars no longer runs, and
+                // nothing marks a car towed or sold), so those filters always
+                // showed an empty list.
                 options={[
-                  { label: "Intake", value: "intake" },
                   { label: "VIN Fetched", value: "vin-fetched" },
                   { label: "Details Uploaded", value: "details-uploaded" },
                   { label: "Images Uploaded", value: "images-uploaded" },
@@ -682,8 +686,6 @@ const CarIntakeList = () => {
                   { label: "KYC Uploaded", value: "kyc-uploaded" },
                   { label: "Payment Done", value: "payment-done" },
                   { label: "Scraped", value: "scraped" },
-                  { label: "Sold", value: "sold" },
-                  { label: "Towed", value: "towed" },
                 ]}
               />
             </div>

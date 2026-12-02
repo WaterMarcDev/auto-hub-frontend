@@ -187,25 +187,39 @@ const PartInventoryAdd = () => {
             <Popover
               placement="bottomRight"
               content={
-                <div style={{ maxWidth: 280 }}>
-                  {allColumns.map((col) => {
-                    const key = getColKey(col);
-                    return (
-                      <Checkbox
-                        key={key}
-                        checked={visibleColumns.includes(key)}
-                        onChange={(e) =>
-                          setVisibleColumns((prev) =>
-                            e.target.checked
-                              ? [...prev, key]
-                              : prev.filter((k) => k !== key)
-                          )
-                        }
-                      >
-                        {col.title}
-                      </Checkbox>
-                    );
-                  })}
+                // One column per line (a list), with Select All / Clear,
+                // the same as the Inventory Lists column chooser.
+                <div style={{ maxWidth: 320 }}>
+                  <div style={{ marginBottom: 8, fontWeight: 600 }}>Columns</div>
+                  <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+                    <Button size="small" onClick={() => setVisibleColumns(allColumns.map(getColKey))}>
+                      Select All
+                    </Button>
+                    <Button size="small" onClick={() => setVisibleColumns([])}>
+                      Clear
+                    </Button>
+                  </div>
+                  <div style={{ maxHeight: 300, overflow: "auto" }}>
+                    {allColumns.map((col) => {
+                      const key = getColKey(col);
+                      return (
+                        <div key={key} style={{ marginBottom: 6 }}>
+                          <Checkbox
+                            checked={visibleColumns.includes(key)}
+                            onChange={(e) =>
+                              setVisibleColumns((prev) =>
+                                e.target.checked
+                                  ? [...prev, key]
+                                  : prev.filter((k) => k !== key)
+                              )
+                            }
+                          >
+                            {col.title}
+                          </Checkbox>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               }
             >

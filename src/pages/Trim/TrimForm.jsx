@@ -1,7 +1,7 @@
 import { Col, Form, Input, Modal, Row, Select } from "antd";
 import React from "react";
 import { makeAPI, modelAPI, trimAPI } from "../../utils/api";
-import { MAX_DESCRIPTION_LENGTH, descriptionRule } from "../../utils/descriptionLimit";
+import { MAX_DESCRIPTION_LENGTH, descriptionRule, noOnlySpacesRule } from "../../utils/descriptionLimit";
 
 // Same limits as the backend (trim.controller.js) and Car Make / Car Model.
 const MAX_TRIM_NAME_LENGTH = 50;
@@ -231,7 +231,7 @@ const TrimForm = ({ open, setOpen, trim, setTrim, setSuccess, setError }) => {
             </Form.Item>
           </Col>
           <Col span={24}>
-            <Form.Item rules={[descriptionRule]} label="Description" name="description">
+            <Form.Item rules={[descriptionRule, noOnlySpacesRule()]} label="Description" name="description">
               <Input.TextArea maxLength={MAX_DESCRIPTION_LENGTH} showCount placeholder="Enter description" rows={4} />
             </Form.Item>
           </Col>

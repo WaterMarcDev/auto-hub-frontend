@@ -137,13 +137,13 @@ const AllCheckins = () => {
       title: "Checked In",
       dataIndex: "checkInTime",
       key: "checkInTime",
-      render: (d) => (d ? dayjs(d).format("MMM DD, YYYY HH:mm") : "-"),
+      render: (d) => (d ? dayjs(d).format("MMM DD, YYYY HH:mm") : "N/A"),
     },
     {
       title: "Checked Out",
       dataIndex: "checkOutTime",
       key: "checkOutTime",
-      render: (d) => (d ? dayjs(d).format("MMM DD, YYYY HH:mm") : "-"),
+      render: (d) => (d ? dayjs(d).format("MMM DD, YYYY HH:mm") : "N/A"),
     },
     {
       title: "Persons",
@@ -154,7 +154,7 @@ const AllCheckins = () => {
       title: "Employee",
       dataIndex: "employeeName",
       key: "employeeName",
-      render: (v) => <CellText text={v}>{v ? undefined : "-"}</CellText>,
+      render: (v) => <CellText text={v}>{v ? undefined : "N/A"}</CellText>,
     },
     {
       title: "Status",

@@ -629,7 +629,7 @@ const ScrapPurchase = () => {
       key: "billNumber",
       width: 120,
       render: (_, r) =>
-        r.billNumber ? `${r.billPrefix || "SP"}-${String(r.billNumber).padStart(7, "0")}` : "—",
+        r.billNumber ? `${r.billPrefix || "SP"}-${String(r.billNumber).padStart(7, "0")}` : "N/A",
     },
     {
       title: "Material",
@@ -650,7 +650,7 @@ const ScrapPurchase = () => {
       dataIndex: "weightLbs",
       key: "weightLbs",
       align: "right",
-      render: (v) => (v != null ? Number(v).toLocaleString("en-US") : "—"),
+      render: (v) => (v != null ? Number(v).toLocaleString("en-US") : "N/A"),
     },
     {
       title: "Rate / lb",
@@ -673,17 +673,17 @@ const ScrapPurchase = () => {
       key: "supplier",
       render: (_, r) => {
         const s = r.supplier || r.supplierSnapshot;
-        if (!s) return "—";
+        if (!s) return "N/A";
         const name =
           s.name || [s.firstName, s.lastName].filter(Boolean).join(" ");
-        return name ? <EllipsisText text={name} /> : "—";
+        return name ? <EllipsisText text={name} /> : "N/A";
       },
     },
     {
       title: "Payment",
       dataIndex: "paymentMethod",
       key: "paymentMethod",
-      render: (v) => (v ? <EllipsisText text={v} maxWidth={140} /> : "—"),
+      render: (v) => (v ? <EllipsisText text={v} maxWidth={140} /> : "N/A"),
     },
     {
       // The note shows only on hover (an icon in the row), so a long note
@@ -704,14 +704,14 @@ const ScrapPurchase = () => {
             </Tag>
           </Tooltip>
         ) : (
-          "—"
+          "N/A"
         ),
     },
     {
       title: "Date",
       dataIndex: "paymentDate",
       key: "paymentDate",
-      render: (v) => (v ? dayjs(v).format("MMM DD, YYYY") : "—"),
+      render: (v) => (v ? dayjs(v).format("MMM DD, YYYY") : "N/A"),
     },
     {
       title: "Actions",

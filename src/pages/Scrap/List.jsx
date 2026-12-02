@@ -323,7 +323,7 @@ const ScrapList = () => {
       key: "scrappedBy",
       minWidth: 140,
       render: (_, record) => {
-        if (!record.scrapedBy) return "-";
+        if (!record.scrapedBy) return "N/A";
 
         return `${record.scrapedBy.first_name || ""} ${
           record.scrapedBy.last_name || ""
@@ -335,7 +335,7 @@ const ScrapList = () => {
       dataIndex: "scrapRemarks",
       key: "scrapRemarks",
       minWidth: 220,
-      render: (text) => text || "-",
+      render: (text) => text || "N/A",
     },
     {
       title: "Scrap Date",
@@ -343,7 +343,7 @@ const ScrapList = () => {
       key: "scrapDate",
       minWidth: 180,
       render: (date) => {
-        if (!date) return "-";
+        if (!date) return "N/A";
 
         return new Date(date).toLocaleString();
       },
@@ -768,8 +768,8 @@ const ScrapList = () => {
                       style={{ marginTop: 8 }}
                       columns={[
                         { title: "Part", dataIndex: "partName", key: "partName", render: toTitle },
-                        { title: "eBay listing", dataIndex: "ebayListingId", key: "ebay", render: (v) => v || "—" },
-                        { title: "Wix", dataIndex: "wixProductId", key: "wix", render: (v) => (v ? "Listed" : "—") },
+                        { title: "eBay listing", dataIndex: "ebayListingId", key: "ebay", render: (v) => v || "N/A" },
+                        { title: "Wix", dataIndex: "wixProductId", key: "wix", render: (v) => (v ? "Listed" : "N/A") },
                         {
                           title: "External removal",
                           key: "pending",

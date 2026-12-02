@@ -595,7 +595,7 @@ const CarIntakeDetails = () => {
       <div className="container-fluid">
         <div className="page-content-wrapper">
           <Card
-            title={`${car?.vin || "-"} ${car?.carDetails?.make ? `• ${car?.carDetails?.make}` : ""
+            title={`${car?.vin || "N/A"} ${car?.carDetails?.make ? `• ${car?.carDetails?.make}` : ""
               }`}
             extra={
               <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)}>

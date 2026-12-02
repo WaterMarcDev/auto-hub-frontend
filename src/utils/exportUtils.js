@@ -1,10 +1,11 @@
 import * as XLSX from "xlsx";
+import { isNotProvided, NOT_AVAILABLE } from "./display";
 
 /**
  * Cleanly format dates for exports
  */
 export const formatExportDate = (dateVal) => {
-    if (!dateVal) return "-";
+    if (!dateVal) return NOT_AVAILABLE;
     const d = new Date(dateVal);
     if (isNaN(d.getTime())) return String(dateVal);
     return d.toLocaleString("en-US", {
@@ -47,7 +48,8 @@ export const exportToCsv = ({ filename, columns, data }) => {
     const rows = data.map((item) => {
         return columns.map((col) => {
             let val = col.render ? col.render(item) : (col.key ? item[col.key] : "");
-            if (val === null || val === undefined) val = "";
+            // Not provided (missing, blank, "none", "-") -> "N/A".
+            if (isNotProvided(val)) val = NOT_AVAILABLE;
             if (typeof val === "object") {
                 try {
                     val = JSON.stringify(val);
@@ -83,7 +85,8 @@ export const exportToXlsx = ({ filename, sheetName = "Requests", columns, data }
     const rows = data.map((item) => {
         return columns.map((col) => {
             let val = col.render ? col.render(item) : (col.key ? item[col.key] : "");
-            if (val === null || val === undefined) return "";
+            // Not provided (missing, blank, "none", "-") -> "N/A".
+            if (isNotProvided(val)) return NOT_AVAILABLE;
             if (typeof val === "object") {
                 try {
                     return JSON.stringify(val);

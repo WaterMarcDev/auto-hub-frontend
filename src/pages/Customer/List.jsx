@@ -22,6 +22,25 @@ import getStatusColor from "../../utils/statusColors";
 import PageContentWrapper from "../../components/PageContentWrapper";
 import CellText from "./CellText";
 import { displayPhone } from "../../utils/phone";
+import ExportButton from "../../components/ExportButton";
+import { formatExportDate } from "../../utils/exportUtils";
+import { orNA, NOT_AVAILABLE } from "../../utils/display";
+
+// Customer List download (Excel / CSV): one row per customer, "N/A" for
+// anything not provided.
+const CUSTOMER_EXPORT_COLUMNS = [
+    { header: "First Name", render: (c) => orNA(c.firstName), width: 18 },
+    { header: "Last Name", render: (c) => orNA(c.lastName), width: 18 },
+    { header: "Mobile", render: (c) => displayPhone(c.mobileNo, NOT_AVAILABLE), width: 18 },
+    { header: "Email", render: (c) => orNA(c.email), width: 30 },
+    { header: "ID Type", render: (c) => orNA(c.idProofType), width: 20 },
+    { header: "ID Number", render: (c) => orNA(c.idProofNumber), width: 20 },
+    { header: "ID Image", render: (c) => (c.idProofImage ? "Yes" : "No"), width: 10 },
+    { header: "Signature", render: (c) => (c.signatureImage || c.signature ? "Yes" : "No"), width: 10 },
+    { header: "Description", render: (c) => orNA(c.description), width: 35 },
+    { header: "Registered On", render: (c) => formatExportDate(c.createdAt), width: 20 },
+];
+const EXPORT_PAGE_SIZE = 500;
 
 const CustomerList = () => {
     const [customers, setCustomers] = useState([]);
@@ -105,6 +124,22 @@ const CustomerList = () => {
         } finally {
             setLoading(false);
         }
+    };
+
+    // Every customer matching the current search (all pages, not only the
+    // page on screen), for the Excel / CSV download.
+    const loadAllCustomersForExport = async () => {
+        const search = String(searchValue ?? "").trim();
+        const all = [];
+        for (let page = 1; page <= 1000; page += 1) {
+            const res = await customerAPI.getAll({ page, limit: EXPORT_PAGE_SIZE, search });
+            const data = res.data || res;
+            const batch = data.customers || [];
+            all.push(...batch);
+            const total = Number(data.pagination?.total ?? all.length);
+            if (batch.length < EXPORT_PAGE_SIZE || all.length >= total) break;
+        }
+        return all;
     };
 
     const handleSearch = (value) => {
@@ -403,13 +438,21 @@ const CustomerList = () => {
                             </Button>
                         </Space.Compact>
 
-                        <Button
-                            type="primary"
-                            size="middle"
-                            onClick={() => navigate("/customer/register")}
-                        >
-                            + New Customer
-                        </Button>
+                        <Space>
+                            <ExportButton
+                                getData={loadAllCustomersForExport}
+                                columns={CUSTOMER_EXPORT_COLUMNS}
+                                baseFilename="Customers"
+                                sheetName="Customers"
+                            />
+                            <Button
+                                type="primary"
+                                size="middle"
+                                onClick={() => navigate("/customer/register")}
+                            >
+                                + New Customer
+                            </Button>
+                        </Space>
                     </div>
 
                     <Table
