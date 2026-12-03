@@ -25,7 +25,7 @@ import { displayPhone } from "../utils/phone";
 
 const { Text } = Typography;
 
-const fullName = (c) => [c?.firstName, c?.lastName].filter(Boolean).join(" ") || "-";
+const fullName = (c) => [c?.firstName, c?.lastName].filter(Boolean).join(" ") || "N/A";
 const imageUrl = (path) => (path ? uploadAPI.getImageUrl(path) : null);
 
 const Field = ({ label, children }) => (
@@ -33,7 +33,7 @@ const Field = ({ label, children }) => (
     <Text type="secondary" style={{ display: "block", fontSize: 12 }}>
       {label}
     </Text>
-    <div style={{ wordBreak: "break-word" }}>{children || "-"}</div>
+    <div style={{ wordBreak: "break-word" }}>{children || "N/A"}</div>
   </div>
 );
 

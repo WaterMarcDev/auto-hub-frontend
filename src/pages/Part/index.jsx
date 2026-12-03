@@ -22,6 +22,7 @@ import {
   DeleteOutlined,
 } from "@ant-design/icons";
 import PartForm from "./PartForm";
+import { orNA } from "../../utils/display";
 
 const Part = () => {
   const [parts, setParts] = React.useState([]);
@@ -115,6 +116,15 @@ const Part = () => {
         (pagination.page - 1) * pagination.limit + index + 1,
     },
     {
+      // Part code (alphabetical order of the names, 001 first).
+      title: "Code",
+      dataIndex: "code",
+      key: "code",
+      fixed: "left",
+      minWidth: 80,
+      render: (v) => orNA(v),
+    },
+    {
       title: "Part Name",
       dataIndex: "name",
       key: "name",
@@ -126,6 +136,7 @@ const Part = () => {
       key: "shortName",
       minWidth: 120,
     },
+
     {
       title: "Part Unit",
       dataIndex: "unit",
@@ -284,7 +295,7 @@ const Part = () => {
           >
             <Space.Compact style={{ flex: 1, maxWidth: 520 }} size="middle">
               <Input
-                placeholder="Search parts by name"
+                placeholder="Search parts by name or code"
                 value={searchInput}
                 onChange={(e) => {
                   setSearchInput(e.target.value);

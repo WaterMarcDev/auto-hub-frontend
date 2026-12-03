@@ -12,11 +12,12 @@ import { formatExportDate } from "../../utils/exportUtils";
 import { displayPhone } from "../../utils/phone";
 import api from "../../utils/api";
 import CellText from "../Customer/CellText";
+import { isNotProvided, orNA, NOT_AVAILABLE } from "../../utils/display";
 
 // One line with "..."; the full text shows on hover.
 const textCell = (maxWidth) => (value) => (
-    <CellText text={value && value !== "none" ? String(value) : ""} maxWidth={maxWidth}>
-        {value && value !== "none" ? undefined : "-"}
+    <CellText text={isNotProvided(value) ? "" : String(value)} maxWidth={maxWidth}>
+        {isNotProvided(value) ? NOT_AVAILABLE : undefined}
     </CellText>
 );
 
@@ -53,17 +54,23 @@ const BOTTOM_STATUSES = new Set(["lead converted", "lead closed"]);
 const normalizeStatus = (status) =>
     (status || "").toString().trim().toLowerCase().replace(/\s+/g, " ");
 
+// A closed request (Lead Closed, or an older Completed one) is final: its
+// status and remark can no longer be changed (the server refuses too).
+const CLOSED_STATUSES = new Set(["lead closed", "completed"]);
+const isClosedRequest = (record) => CLOSED_STATUSES.has(normalizeStatus(record?.status));
+const CLOSED_TITLE = "This request is closed and can no longer be changed";
+
 const PART_REQUEST_EXPORT_COLUMNS = [
     { header: "Date", render: (r) => formatExportDate(r.createdAt), width: 18 },
-    { header: "Customer Name", key: "name", width: 22 },
-    { header: "Phone", key: "phone", width: 18 },
-    { header: "Email", key: "email", width: 28 },
-    { header: "Make", key: "make", width: 16 },
-    { header: "Model", key: "model", width: 16 },
-    { header: "Year", key: "year", width: 10 },
-    { header: "Part Name", key: "partName", width: 25 },
-    { header: "Message", render: (r) => r.message || "-", width: 35 },
-    { header: "Remark", render: (r) => r.remark || "-", width: 35 },
+    { header: "Customer Name", render: (r) => orNA(r.name), width: 22 },
+    { header: "Phone", render: (r) => displayPhone(r.phone, NOT_AVAILABLE), width: 18 },
+    { header: "Email", render: (r) => orNA(r.email), width: 28 },
+    { header: "Make", render: (r) => orNA(r.make), width: 16 },
+    { header: "Model", render: (r) => orNA(r.model), width: 16 },
+    { header: "Year", render: (r) => orNA(r.year), width: 10 },
+    { header: "Part Name", render: (r) => orNA(r.partName), width: 25 },
+    { header: "Message", render: (r) => orNA(r.message), width: 35 },
+    { header: "Remark", render: (r) => orNA(r.remark), width: 35 },
     {
         header: "Source",
         render: (r) => (r.source === "Online" ? "Website" : r.source || "Website"),
@@ -74,10 +81,10 @@ const PART_REQUEST_EXPORT_COLUMNS = [
         render: (r) =>
             r.createdBy && typeof r.createdBy === "object" && r.createdBy.first_name
                 ? `${r.createdBy.first_name} ${r.createdBy.last_name || ""}`.trim()
-                : "-",
+                : NOT_AVAILABLE,
         width: 20,
     },
-    { header: "Status", render: (r) => r.status || "-", width: 16 },
+    { header: "Status", render: (r) => orNA(r.status), width: 16 },
 ];
 
 // "Online"/"Offline" are assigned automatically at creation (organic website
@@ -279,7 +286,7 @@ const Requests = () => {
         {
             title: "Phone",
             dataIndex: "phone",
-            render: (v) => displayPhone(v, "none"),
+            render: (v) => displayPhone(v, NOT_AVAILABLE),
         },
         {
             title: "Message",
@@ -314,10 +321,8 @@ const Requests = () => {
                     }}
                     placeholder="Add remark..."
                     maxLength={MAX_REMARK_LENGTH}
-                    disabled={
-                        record.status?.toLowerCase() ===
-                        "completed"
-                    }
+                    disabled={isClosedRequest(record)}
+                    title={isClosedRequest(record) ? CLOSED_TITLE : undefined}
                     style={{
                         fontSize: "12px",
                         resize: "none",
@@ -359,8 +364,8 @@ const Requests = () => {
             title: "Created By",
             render: (_, record) =>
                 record.createdBy
-                    ? `${record.createdBy.first_name} ${record.createdBy.last_name}`
-                    : "—",
+                    ? `${record.createdBy.first_name || ""} ${record.createdBy.last_name || ""}`.trim() || NOT_AVAILABLE
+                    : NOT_AVAILABLE,
         },
         {
             title: "Status",
@@ -379,6 +384,8 @@ const Requests = () => {
                         }
                         style={{ width: 160 }}
                         options={options}
+                        disabled={isClosedRequest(record)}
+                        title={isClosedRequest(record) ? CLOSED_TITLE : undefined}
                     />
                 );
             },

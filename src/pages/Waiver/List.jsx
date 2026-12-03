@@ -264,7 +264,7 @@ const WaiverList = () => {
       dataIndex: "waiverDate",
       key: "waiverDate",
       width: 110,
-      render: (d) => (d ? dayjs(d).format(WAIVER_DATE_FORMAT) : "-"),
+      render: (d) => (d ? dayjs(d).format(WAIVER_DATE_FORMAT) : "N/A"),
     },
     {
       title: "ID Proof Type",
@@ -323,7 +323,7 @@ const WaiverList = () => {
       dataIndex: "createdAt",
       key: "createdAt",
       width: 120,
-      render: (date) => (date ? dayjs(date).format("MMM DD, YYYY") : "-"),
+      render: (date) => (date ? dayjs(date).format("MMM DD, YYYY") : "N/A"),
     },
     {
       title: "Action",

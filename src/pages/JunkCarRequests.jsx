@@ -14,6 +14,7 @@ import ExportButton from "../components/ExportButton";
 import { formatExportDate } from "../utils/exportUtils";
 import { displayPhone } from "../utils/phone";
 import CellText from "./Customer/CellText";
+import { orNA } from "../utils/display";
 
 const { Option } = Select;
 
@@ -47,7 +48,7 @@ const statusLabel = (status) =>
     JUNK_CAR_STATUS_OPTIONS.find((s) => s.value === normalizeStatus(status))?.label ||
     LEGACY_STATUS_LABELS[normalizeStatus(status)] ||
     status ||
-    "-";
+    "N/A";
 
 // "First Last" for a populated user, "" otherwise.
 const personName = (person) =>
@@ -75,12 +76,12 @@ const JUNK_CAR_EXPORT_COLUMNS = [
     { header: "Make", key: "make", width: 16 },
     { header: "Model", key: "model", width: 16 },
     { header: "Year", key: "year", width: 10 },
-    { header: "VIN / Engine", render: (r) => r.engineOrVin || "-", width: 22 },
-    { header: "Location", render: (r) => r.location || "-", width: 20 },
+    { header: "VIN / Engine", render: (r) => r.engineOrVin || "N/A", width: 22 },
+    { header: "Location", render: (r) => r.location || "N/A", width: 20 },
     {
         header: "Condition",
         render: (r) => {
-            if (!r.condition || r.condition === "none") return "-";
+            if (!r.condition || r.condition === "none") return "N/A";
             if (typeof r.condition === "object") {
                 try {
                     return Object.entries(r.condition)
@@ -94,8 +95,8 @@ const JUNK_CAR_EXPORT_COLUMNS = [
         },
         width: 35,
     },
-    { header: "Message", render: (r) => r.message || "-", width: 35 },
-    { header: "Remark", render: (r) => r.remark || "-", width: 35 },
+    { header: "Message", render: (r) => r.message || "N/A", width: 35 },
+    { header: "Remark", render: (r) => r.remark || "N/A", width: 35 },
     {
         header: "Source",
         render: (r) => {
@@ -109,13 +110,13 @@ const JUNK_CAR_EXPORT_COLUMNS = [
         render: (r) =>
             r.createdBy && typeof r.createdBy === "object" && r.createdBy.first_name
                 ? `${r.createdBy.first_name} ${r.createdBy.last_name || ""}`.trim()
-                : "-",
+                : "N/A",
         width: 20,
     },
     ...(SHOW_ASSIGNED_TO_COLUMN
         ? [{ header: "Assigned To", render: (r) => personName(r.assignedTo) || "Unassigned", width: 20 }]
         : []),
-    { header: "Lead Assigned By", render: (r) => personName(r.assignedBy) || "-", width: 20 },
+    { header: "Lead Assigned By", render: (r) => personName(r.assignedBy) || "N/A", width: 20 },
     { header: "Status", render: (r) => statusLabel(r.status), width: 16 },
     { header: "Payment Status", render: (r) => r.paymentStatus || "Not Paid", width: 16 },
 ];
@@ -296,30 +297,36 @@ const JunkCarRequests = () => {
             render: (_, record) =>
                 new Date(record.createdAt).toLocaleDateString(),
         },
+        // Not provided (blank or stored as "none") shows "N/A".
         {
             title: "Name",
             dataIndex: "name",
+            render: (v) => orNA(v),
         },
         {
             title: "Email",
             dataIndex: "email",
+            render: (v) => orNA(v),
         },
         {
             title: "Phone",
             dataIndex: "phone",
-            render: (v) => displayPhone(v, "none"),
+            render: (v) => displayPhone(v, "N/A"),
         },
         {
             title: "Make",
             dataIndex: "make",
+            render: (v) => orNA(v),
         },
         {
             title: "Model",
             dataIndex: "model",
+            render: (v) => orNA(v),
         },
         {
             title: "Year",
-            dataIndex: "year"
+            dataIndex: "year",
+            render: (v) => orNA(v),
         },
         // {
         //     title: "Vehicle",
@@ -328,7 +335,7 @@ const JunkCarRequests = () => {
         // },
         {
             title: "VIN / Engine",
-            render: (_, record) => record.engineOrVin || "none",
+            render: (_, record) => orNA(record.engineOrVin),
         },
         {
             title: "Location",
@@ -336,7 +343,7 @@ const JunkCarRequests = () => {
             // Bot ("location"): one line, full text on hover.
             dataIndex: "location",
             key: "location",
-            render: (_, record) => <CellText text={record.location} maxWidth={180}>{record.location ? undefined : "none"}</CellText>,
+            render: (_, record) => <CellText text={record.location} maxWidth={180}>{record.location && record.location !== "none" ? undefined : "N/A"}</CellText>,
         },
         {
             title: "Condition",
@@ -360,7 +367,7 @@ const JunkCarRequests = () => {
             title: "Message",
             dataIndex: "message",
             key: "message",
-            render: (text) => text || "-",
+            render: (text) => text || "N/A",
         },
 
         {
@@ -457,7 +464,7 @@ const JunkCarRequests = () => {
                     return `${record.createdBy.first_name} ${record.createdBy.last_name || ""}`;
                 }
 
-                return "-";
+                return "N/A";
             },
         },
         {
@@ -515,7 +522,7 @@ const JunkCarRequests = () => {
             title: "Lead Assigned By",
             render: (_, record) => {
                 const name = personName(record.assignedBy);
-                if (!name) return "-";
+                if (!name) return "N/A";
                 return (
                     <div>
                         {name}

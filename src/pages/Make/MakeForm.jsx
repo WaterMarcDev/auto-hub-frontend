@@ -1,7 +1,7 @@
 import { Form, Input, Modal } from "antd";
 import React from "react";
 import { makeAPI } from "../../utils/api";
-import { MAX_DESCRIPTION_LENGTH, descriptionRule } from "../../utils/descriptionLimit";
+import { MAX_DESCRIPTION_LENGTH, descriptionRule, noOnlySpacesRule } from "../../utils/descriptionLimit";
 
 // Same limits as the backend (make.controller.js).
 const MAX_MAKE_NAME_LENGTH = 50;
@@ -102,7 +102,7 @@ const MakeForm = ({ open, setOpen, make, setMake, setSuccess, setError }) => {
         >
           <Input type="text" placeholder="Enter short name (e.g. TO)" maxLength={MAX_MAKE_SHORT_NAME_LENGTH} showCount />
         </Form.Item>
-        <Form.Item rules={[descriptionRule]} label="Description" name="description">
+        <Form.Item rules={[descriptionRule, noOnlySpacesRule()]} label="Description" name="description">
           <Input.TextArea maxLength={MAX_DESCRIPTION_LENGTH} showCount
             placeholder="Enter description"
             autoSize={{ minRows: 3, maxRows: 6 }}

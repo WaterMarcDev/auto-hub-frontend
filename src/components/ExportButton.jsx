@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Dropdown, Button, message } from "antd";
 import {
     DownloadOutlined,
@@ -12,6 +12,8 @@ import { exportToCsv, exportToXlsx } from "../utils/exportUtils";
  * Reusable dropdown button to export data to CSV or Excel (.xlsx)
  * @param {Object} props
  * @param {Array} props.data - Current data list to export
+ * @param {Function} [props.getData] - Optional async loader used instead of
+ *   `data` (e.g. every page of a server-paged list), called on each export
  * @param {Array} props.columns - Column export mapping [{ header, key?, render?, width? }]
  * @param {string} props.baseFilename - File prefix (e.g. "Part_Requests")
  * @param {string} [props.sheetName="Requests"] - Excel worksheet name
@@ -21,6 +23,7 @@ import { exportToCsv, exportToXlsx } from "../utils/exportUtils";
  */
 const ExportButton = ({
     data = [],
+    getData,
     columns = [],
     baseFilename = "export",
     sheetName = "Requests",
@@ -28,8 +31,24 @@ const ExportButton = ({
     size = "middle",
     style,
 }) => {
-    const handleMenuClick = ({ key }) => {
-        if (!data || data.length === 0) {
+    const [exporting, setExporting] = useState(false);
+
+    const handleMenuClick = async ({ key }) => {
+        if (exporting) return;
+        let rows = data;
+        if (getData) {
+            setExporting(true);
+            try {
+                rows = await getData();
+            } catch (error) {
+                console.error("Export load error:", error);
+                message.error("Failed to load the records to export");
+                return;
+            } finally {
+                setExporting(false);
+            }
+        }
+        if (!rows || rows.length === 0) {
             message.warning("No records to export");
             return;
         }
@@ -39,11 +58,11 @@ const ExportButton = ({
 
         try {
             if (key === "csv") {
-                exportToCsv({ filename, columns, data });
-                message.success(`Downloaded ${data.length} records as CSV`);
+                exportToCsv({ filename, columns, data: rows });
+                message.success(`Downloaded ${rows.length} records as CSV`);
             } else if (key === "xlsx") {
-                exportToXlsx({ filename, sheetName, columns, data });
-                message.success(`Downloaded ${data.length} records as Excel (.xlsx)`);
+                exportToXlsx({ filename, sheetName, columns, data: rows });
+                message.success(`Downloaded ${rows.length} records as Excel (.xlsx)`);
             }
         } catch (error) {
             console.error("Export error:", error);
@@ -69,6 +88,7 @@ const ExportButton = ({
             <Button
                 icon={<DownloadOutlined />}
                 size={size}
+                loading={exporting}
                 style={{
                     display: "inline-flex",
                     alignItems: "center",

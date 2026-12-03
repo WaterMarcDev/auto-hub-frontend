@@ -104,6 +104,9 @@ const AddInventoryPage = () => {
     const [imagePreviewUrl, setImagePreviewUrl] = useState("");
 
     const [tagCache, setTagCache] = useState({});
+    // Part code of each catalog part, keyed like the intake parts
+    // ("fuelTank" -> "021"), shown in the Code column.
+    const [catalogCodes, setCatalogCodes] = useState({});
     const searchDebounceRef = useRef(null);
 
     useEffect(() => {
@@ -132,6 +135,12 @@ const AddInventoryPage = () => {
                 const res = await partAPI.getAll({ limit: 1000 });
                 const list = res?.data?.parts || res?.data || [];
                 if (Array.isArray(list)) {
+                    const codes = {};
+                    list.forEach((cp) => {
+                        const ck = intakePartKey(cp.name).toLowerCase();
+                        if (ck && cp.code && !(ck in codes)) codes[ck] = cp.code;
+                    });
+                    setCatalogCodes(codes);
                     list.forEach((cp) => {
                         const k = intakePartKey(cp.name);
                         const u = Number(cp.unit);
@@ -401,6 +410,7 @@ const AddInventoryPage = () => {
     const dataSource = Object.keys(inventoryParts).map((k) => ({
         key: k,
         name: toTitle(inventoryParts[k].label),
+        code: catalogCodes[String(k).toLowerCase()] || null,
         inventoryId: inventoryParts[k]._id || null,
     }));
 
@@ -531,6 +541,14 @@ const AddInventoryPage = () => {
                     </div>
                 </div>
             ),
+        },
+        {
+            // Master part code (alphabetical order of the names, 001 first).
+            title: "Code",
+            dataIndex: "code",
+            width: 70,
+            fixed: "left",
+            render: (v) => v || "N/A",
         },
         {
             title: "Part Name",

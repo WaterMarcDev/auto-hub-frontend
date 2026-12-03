@@ -82,6 +82,8 @@ const CreateCheckInModal = ({ open, onClose, onCreated, preSelectedCustomer }) =
   // { checkInToken, checkInTime }. They can't be checked in again until that
   // visit is checked out (the server refuses it too — bug 098).
   const [checkedInToday, setCheckedInToday] = useState(new Map());
+  // Entry fee shown in Amount: "loading" | "ready" | "failed".
+  const [entryFeeStatus, setEntryFeeStatus] = useState("loading");
   const loadCheckedInToday = async () => {
     try {
       const res = await checkInAPI.getAll({ status: "checked-in", page: 1, limit: 500 });
@@ -140,18 +142,22 @@ const CreateCheckInModal = ({ open, onClose, onCreated, preSelectedCustomer }) =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchValue]);
 
-  // Amount: the current fee from Entry Fee Settings, loaded each time the
-  // modal opens (so an updated fee shows straight away). Only fills the box
-  // if nobody has typed an amount yet; $2 stays if the fee can't be loaded.
+  // Amount: always the entry fee set by the admin (Entry Fee Settings),
+  // loaded each time the modal opens so an updated fee shows straight away.
+  // It can't be edited here, and the server charges the same fee whatever
+  // the form sends.
   const loadEntryFee = async () => {
+    setEntryFeeStatus("loading");
     try {
       const res = await entryFeeAPI.get();
       const fee = Number(res.data?.setting?.entryFee);
-      if (!Number.isFinite(fee) || fee < CHECKIN_AMOUNT_MIN || fee > CHECKIN_AMOUNT_MAX) return;
-      if (form.isFieldTouched("amount")) return;
+      if (!Number.isFinite(fee) || fee < 0) throw new Error("Invalid entry fee");
       form.setFieldsValue({ amount: fee });
+      setEntryFeeStatus("ready");
     } catch (err) {
       console.error("Could not load the entry fee:", err);
+      form.setFieldsValue({ amount: undefined });
+      setEntryFeeStatus("failed");
     }
   };
 
@@ -168,14 +174,14 @@ const CreateCheckInModal = ({ open, onClose, onCreated, preSelectedCustomer }) =
       setPersonsOpen(false);
       setSignatureKey((k) => k + 1);
       loadCheckedInToday();
-      loadEntryFee();
       form.setFieldsValue({
-        amount: 2,
+        amount: undefined,
         numberOfPersons: 0,
         type: DEFAULT_CHECKIN_TYPE,
         // Prefilled with the logged-in employee; can be changed.
         ...(employeeName ? { employeeName } : {}),
       });
+      loadEntryFee();
 
       // Auto-select pre-selected customer if provided
       if (preSelectedCustomer) {
@@ -258,7 +264,7 @@ const CreateCheckInModal = ({ open, onClose, onCreated, preSelectedCustomer }) =
         form={form}
         layout="vertical"
         onFinish={handleFinish}
-        initialValues={{ amount: 2, type: DEFAULT_CHECKIN_TYPE }}
+        initialValues={{ type: DEFAULT_CHECKIN_TYPE }}
         style={{ maxWidth: "100%", overflowX: "hidden" }}
       >
         <Form.Item label="Customer" required style={{ marginBottom: 12 }}>
@@ -557,29 +563,24 @@ const CreateCheckInModal = ({ open, onClose, onCreated, preSelectedCustomer }) =
         <Form.Item
           name="amount"
           label="Amount? (in $)"
+          extra="Entry fee set by the admin (Entry Fee Settings); it can't be changed here."
           rules={[
-            { required: true, message: "Please enter the amount" },
             {
-              validator: (_, value) =>
-                value === undefined || value === null || value === "" ||
-                (Number(value) >= CHECKIN_AMOUNT_MIN && Number(value) <= CHECKIN_AMOUNT_MAX)
-                  ? Promise.resolve()
-                  : Promise.reject(
-                      new Error(`Amount must be between $${CHECKIN_AMOUNT_MIN} and $${CHECKIN_AMOUNT_MAX}`)
-                    ),
+              required: true,
+              message: "The entry fee could not be loaded. Close and open the form again.",
             },
           ]}
         >
+          {/* Read-only: always the admin's entry fee. */}
           <NumericInput
             mode="number"
-            min={CHECKIN_AMOUNT_MIN}
-            max={CHECKIN_AMOUNT_MAX}
             precision={2}
+            disabled
             className="crm-number-box"
             style={{ width: "100%" }}
-            placeholder={`${CHECKIN_AMOUNT_MIN} - ${CHECKIN_AMOUNT_MAX}`}
-            errorMessage={`Enter a number between ${CHECKIN_AMOUNT_MIN} and ${CHECKIN_AMOUNT_MAX}`}
-            maxMessage={`Entry fee can be at most $${CHECKIN_AMOUNT_MAX}`}
+            placeholder={
+              entryFeeStatus === "failed" ? "Entry fee could not be loaded" : "Loading entry fee..."
+            }
           />
         </Form.Item>
 

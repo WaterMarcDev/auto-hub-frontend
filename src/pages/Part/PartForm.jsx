@@ -4,7 +4,7 @@ import { partAPI, uploadAPI } from "../../utils/api";
 import FileUpload from "../../components/FileUpload";
 import UnitInput from "../../components/UnitInput";
 import NumericInput from "../../components/NumericInput";
-import { MAX_DESCRIPTION_LENGTH, descriptionRule } from "../../utils/descriptionLimit";
+import { MAX_DESCRIPTION_LENGTH, descriptionRule, noOnlySpacesRule } from "../../utils/descriptionLimit";
 import {
   TEXT_LIMITS,
   cleanText,
@@ -162,6 +162,18 @@ const PartForm = ({ open, setOpen, part, setPart, setSuccess, setError }) => {
             </Form.Item>
           </Col>
           <Col span={12}>
+            {/* Assigned by the system in alphabetical order of the part
+                names (001 = first A -> Z); re-arranged when parts are added,
+                renamed or deleted. Searching it on Master Parts finds all of
+                this part. */}
+            <Form.Item
+              label="Code"
+              extra="Set automatically in alphabetical order of part names. Search it on Master Parts to find all of this part."
+            >
+              <Input value={part?.code || ""} placeholder="Assigned automatically when saved" disabled />
+            </Form.Item>
+          </Col>
+          <Col span={12}>
             <Form.Item
               label="Part Unit"
               name="unit"
@@ -226,7 +238,7 @@ const PartForm = ({ open, setOpen, part, setPart, setSuccess, setError }) => {
             )}
           </Col>
           <Col span={24}>
-            <Form.Item rules={[descriptionRule]} label="Description" name="description">
+            <Form.Item rules={[descriptionRule, noOnlySpacesRule()]} label="Description" name="description">
               <Input.TextArea maxLength={MAX_DESCRIPTION_LENGTH} showCount
                 placeholder="Enter description"
                 autoSize={{ minRows: 3, maxRows: 6 }}

@@ -1,7 +1,7 @@
 import { Form, Input, Modal, Select } from "antd";
 import React from "react";
 import { modelAPI, makeAPI } from "../../utils/api";
-import { MAX_DESCRIPTION_LENGTH, descriptionRule } from "../../utils/descriptionLimit";
+import { MAX_DESCRIPTION_LENGTH, descriptionRule, noOnlySpacesRule } from "../../utils/descriptionLimit";
 
 // Same limits as the backend (model.controller.js).
 const MAX_MODEL_NAME_LENGTH = 50;
@@ -152,7 +152,7 @@ const ModelForm = ({
         >
           <Input placeholder="Enter short name" maxLength={MAX_MODEL_SHORT_NAME_LENGTH} showCount />
         </Form.Item>
-        <Form.Item rules={[descriptionRule]} label="Description" name="description">
+        <Form.Item rules={[descriptionRule, noOnlySpacesRule()]} label="Description" name="description">
           <Input.TextArea maxLength={MAX_DESCRIPTION_LENGTH} showCount
             placeholder="Enter description"
             autoSize={{ minRows: 3, maxRows: 6 }}

@@ -149,8 +149,22 @@ const AddInventoryModal = ({ visible, onCancel, onSuccess, initial = {} }) => {
   // existing lists) and optional; blanks are saved as "Unknown".
   const nameOptions = (list) =>
     [...new Set(list.map((x) => x.name).filter(Boolean))].map((name) => ({ value: name }));
-  const matchName = (input, option) =>
-    String(option?.value || "").toLowerCase().includes(String(input || "").toLowerCase());
+  // Dropdown search ignores spaces at the start / end and repeated spaces
+  // (" Toyota" finds Toyota) and is not case-sensitive.
+  const searchText = (value) => String(value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  const matchText = (input, text) => searchText(text).includes(searchText(input));
+  const matchName = (input, option) => matchText(input, option?.value);
+  // Part / Make / Model / Trim dropdowns (options written as <Option>name</Option>).
+  const matchOption = (input, option) => matchText(input, option?.children);
+  // Part dropdown: the part name, or its exact code ("001" finds Fuel Tank).
+  // A code typed without zeros counts too ("1" = "001").
+  const asCode = (value) => {
+    const text = searchText(value);
+    return /^[0-9]{1,9}$/.test(text) ? String(Number(text)).padStart(3, "0") : text;
+  };
+  const matchPart = (input, option) =>
+    matchOption(input, option) ||
+    (Boolean(option?.code) && asCode(option.code) === asCode(input));
   const findByName = (list, name) =>
     list.find((x) => String(x.name || "").toLowerCase() === String(name || "").trim().toLowerCase());
 
@@ -258,11 +272,11 @@ const AddInventoryModal = ({ visible, onCancel, onSuccess, initial = {} }) => {
                 showSearch
                 placeholder="Select part"
                 onChange={onPartChange}
-                optionFilterProp="children"
+                filterOption={matchPart}
               >
                 {parts.map((p) => (
-                  <Option key={p._id} value={p._id}>
-                    {p.name}
+                  <Option key={p._id} value={p._id} code={p.code}>
+                    {p.code ? `${p.code} — ${p.name}` : p.name}
                   </Option>
                 ))}
                 <Option key={OTHER_PART} value={OTHER_PART}>
@@ -354,7 +368,7 @@ const AddInventoryModal = ({ visible, onCancel, onSuccess, initial = {} }) => {
                 showSearch
                 placeholder="Select make"
                 onChange={handleMakeChange}
-                optionFilterProp="children"
+                filterOption={matchOption}
               >
                 {makes.map((m) => (
                   <Option key={m._id} value={m._id}>
@@ -375,7 +389,7 @@ const AddInventoryModal = ({ visible, onCancel, onSuccess, initial = {} }) => {
                 showSearch
                 placeholder="Select model"
                 onChange={handleModelChange}
-                optionFilterProp="children"
+                filterOption={matchOption}
               >
                 {models.map((m) => (
                   <Option key={m._id} value={m._id}>
@@ -395,7 +409,7 @@ const AddInventoryModal = ({ visible, onCancel, onSuccess, initial = {} }) => {
               <Select
                 showSearch
                 placeholder="Select trim"
-                optionFilterProp="children"
+                filterOption={matchOption}
               >
                 {trims.map((t) => (
                   <Option key={t._id} value={t._id}>

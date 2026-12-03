@@ -2213,7 +2213,7 @@ const CarIntake = () => {
                         overflowWrap: "anywhere",
                       }}
                     >
-                      {formData.make || vinData?.Make || "—"}
+                      {formData.make || vinData?.Make || "N/A"}
                     </div>
                   </div>
 
@@ -2228,7 +2228,7 @@ const CarIntake = () => {
                         overflowWrap: "anywhere",
                       }}
                     >
-                      {formData.model || vinData?.Model || "—"}
+                      {formData.model || vinData?.Model || "N/A"}
                     </div>
                   </div>
 
@@ -2243,7 +2243,7 @@ const CarIntake = () => {
                         overflowWrap: "anywhere",
                       }}
                     >
-                      {formData.trim || vinData?.Trim || "—"}
+                      {formData.trim || vinData?.Trim || "N/A"}
                     </div>
                   </div>
 
@@ -2261,7 +2261,7 @@ const CarIntake = () => {
                       {formData.year ||
                         vinData?.ModelYear ||
                         vinData?.year ||
-                        "—"}
+                        "N/A"}
                     </div>
                   </div>
                 </div>

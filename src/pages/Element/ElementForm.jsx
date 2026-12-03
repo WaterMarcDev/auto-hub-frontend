@@ -2,7 +2,7 @@ import { Col, Form, Input, Modal, Row } from "antd";
 import React from "react";
 import { elementAPI } from "../../utils/api";
 import NumericInput from "../../components/NumericInput";
-import { MAX_DESCRIPTION_LENGTH, descriptionRule } from "../../utils/descriptionLimit";
+import { MAX_DESCRIPTION_LENGTH, descriptionRule, noOnlySpacesRule } from "../../utils/descriptionLimit";
 
 // Same limits as the backend (elements.controller.js).
 const MAX_ELEMENT_NAME_LENGTH = 50;
@@ -161,7 +161,7 @@ const ElementForm = ({
             </Form.Item>
           </Col>
           <Col span={24}>
-            <Form.Item rules={[descriptionRule]} label="Description" name="description">
+            <Form.Item rules={[descriptionRule, noOnlySpacesRule()]} label="Description" name="description">
               <Input.TextArea maxLength={MAX_DESCRIPTION_LENGTH} showCount
                 placeholder="Enter description"
                 autoSize={{ minRows: 3, maxRows: 6 }}
