@@ -79,14 +79,17 @@ const ExtractElementsModal = ({ open, car, mode = "scrap", onCancel, onDone }) =
         if (cancelled) return;
         const list = elRes.data?.elements || elRes.data || [];
         setElements(list);
+        // Every row starts empty: weight and dimensions are what was taken
+        // from THIS car, entered by staff. The weight / dimensions saved on
+        // the master element (Master > Scrap Elements) are not copied in.
         const initial = {};
         list.forEach((el) => {
           initial[el._id] = {
             selected: false,
             unit: 1,
-            weight: el.weight ? String(el.weight) : "",
+            weight: "",
             quality: undefined,
-            dimensions: el.dimensions || "",
+            dimensions: "",
           };
         });
         setRows(initial);
