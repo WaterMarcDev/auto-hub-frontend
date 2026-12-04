@@ -406,18 +406,30 @@ const CreateCheckInModal = ({ open, onClose, onCreated, preSelectedCustomer }) =
               style={{ width: "100%", wordBreak: "break-word" }}
               contentStyle={{ wordBreak: "break-word", overflowWrap: "anywhere" }}
             >
-              <Descriptions.Item label="Name">
+              {/* Same details, labels and order as the waiver form: Full Name,
+                  Phone Number, ID Proof Type, ID Number, Signature. Email and
+                  ID Proof Image are not on the waiver: shown only when the
+                  customer has them (customers added through Add Customer). */}
+              <Descriptions.Item label="Full Name">
                 {`${selectedCustomer.firstName || ""} ${selectedCustomer.lastName || ""
                   }`.trim()}
               </Descriptions.Item>
-              <Descriptions.Item label="Email">
-                {selectedCustomer.email || "N/A"}
-              </Descriptions.Item>
-              <Descriptions.Item label="Mobile">
+              <Descriptions.Item label="Phone Number">
                 {displayPhone(selectedCustomer.mobileNo)}
               </Descriptions.Item>
-              <Descriptions.Item label="ID Proof">
-                {selectedCustomer.idProofImage ? (
+              <Descriptions.Item label="ID Proof Type">
+                {selectedCustomer.idProofType || "N/A"}
+              </Descriptions.Item>
+              <Descriptions.Item label="ID Number">
+                {selectedCustomer.idProofNumber || "N/A"}
+              </Descriptions.Item>
+              {selectedCustomer.email ? (
+                <Descriptions.Item label="Email">
+                  {selectedCustomer.email}
+                </Descriptions.Item>
+              ) : null}
+              {selectedCustomer.idProofImage ? (
+                <Descriptions.Item label="ID Proof Image">
                   <div style={{ maxWidth: 180 }}>
                     <img
                       src={uploadAPI.getImageUrl(selectedCustomer.idProofImage)}
@@ -430,10 +442,8 @@ const CreateCheckInModal = ({ open, onClose, onCreated, preSelectedCustomer }) =
                       }}
                     />
                   </div>
-                ) : (
-                  <div style={{ color: "#999" }}>No ID proof</div>
-                )}
-              </Descriptions.Item>
+                </Descriptions.Item>
+              ) : null}
               <Descriptions.Item label="Signature">
                 {selectedCustomer.signatureImage ? (
                   <div
