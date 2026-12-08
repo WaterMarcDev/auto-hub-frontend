@@ -23,6 +23,7 @@ import PageContentWrapper from "../../components/PageContentWrapper";
 import { useAuth } from "../../hooks/useAuth";
 import { printInvoiceFromApi } from "../../utils/printCheckInInvoice";
 import { weightDecimalsRule, MAX_CRM_WEIGHT_LBS } from "../../utils/weightRules";
+import { noOnlySpacesRule } from "../../utils/descriptionLimit";
 import NumericInput from "../../components/NumericInput";
 
 // Same limit as the backend (elementHub.controller.js); the note is printed
@@ -724,6 +725,7 @@ const Hub = () => {
                   max: MAX_SALE_NOTE_LENGTH,
                   message: `Note can be at most ${MAX_SALE_NOTE_LENGTH} characters`,
                 },
+                noOnlySpacesRule("Note"),
               ]}
             >
               <Input.TextArea

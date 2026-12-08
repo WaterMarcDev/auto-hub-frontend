@@ -266,7 +266,9 @@ const Requests = () => {
         },
         {
             title: "Year",
-            dataIndex: "year"
+            dataIndex: "year",
+            // Same as Junk Car Requests: "N/A" when no year was given.
+            render: (v) => orNA(v),
         },
         // {
         //     title: "Vehicle",
