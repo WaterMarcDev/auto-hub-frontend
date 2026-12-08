@@ -6,11 +6,9 @@ import {
   Button,
   Space,
   Card,
-  Typography,
   Modal,
   Popover,
   Checkbox,
-  Upload,
   Select,
   Spin,
   Input,
@@ -18,8 +16,6 @@ import {
 import {
   EditOutlined,
   DeleteOutlined,
-  PlusOutlined,
-  UploadOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
 import { carIntakeAPI, uploadAPI } from "../utils/api";
@@ -56,12 +52,6 @@ const ReadyToScrapList = () => {
   const [docModalVisible, setDocModalVisible] = useState(false);
   const [docModalUrl, setDocModalUrl] = useState(null);
   const [docModalIsPdf, setDocModalIsPdf] = useState(false);
-
-  // Bulk upload state
-  const [bulkUploadModalVisible, setBulkUploadModalVisible] = useState(false);
-  const [bulkUploadFile, setBulkUploadFile] = useState(null);
-  const [bulkUploadLoading, setBulkUploadLoading] = useState(false);
-  const [bulkUploadResult, setBulkUploadResult] = useState(null);
 
   // Ensure modal preview container is above fixed header/sidebar
   const getPreviewContainer = () => {
@@ -492,60 +482,6 @@ const ReadyToScrapList = () => {
   //   message.info("Delete functionality will be implemented");
   // };
 
-  // Bulk upload handlers
-  const handleBulkUploadOpen = () => {
-    setBulkUploadFile(null);
-    setBulkUploadResult(null);
-    setBulkUploadModalVisible(true);
-  };
-
-  const handleBulkUploadClose = () => {
-    setBulkUploadModalVisible(false);
-    setBulkUploadFile(null);
-    setBulkUploadResult(null);
-  };
-
-  const handleFileChange = (info) => {
-    if (info.fileList.length > 0) {
-      setBulkUploadFile(info.file);
-    } else {
-      setBulkUploadFile(null);
-    }
-  };
-
-  const handleBulkUploadSubmit = async () => {
-    if (!bulkUploadFile) {
-      message.error("Please select an Excel file");
-      return;
-    }
-
-    setBulkUploadLoading(true);
-    try {
-      // Step 1: Upload the file first
-      const uploadResponse = await uploadAPI.uploadImage(bulkUploadFile);
-      const fileUrl = uploadResponse.data.imageUrl;
-
-      // Step 2: Submit bulk upload with file URL
-      const bulkResponse = await carIntakeAPI.bulkUpload(fileUrl);
-      const result = bulkResponse.data;
-
-      setBulkUploadResult(result);
-      message.success(
-        `Bulk upload completed! ${result.summary.successful} successful, ${result.summary.failed} failed, ${result.summary.skipped} skipped`
-      );
-
-      // Refresh the list
-      fetchCarIntakes();
-    } catch (error) {
-      console.error("Bulk upload error:", error);
-      message.error(
-        `Failed to upload: ${error.response?.data?.error || error.message}`
-      );
-    } finally {
-      setBulkUploadLoading(false);
-    }
-  };
-
   useEffect(() => {
     fetchCarIntakes();
   }, [fetchCarIntakes]);
@@ -665,24 +601,8 @@ const ReadyToScrapList = () => {
               >
                 <Button size="middle">Columns</Button>
               </Popover>
-
-              <Button
-                type="primary"
-                icon={<PlusOutlined />}
-                onClick={() => navigate("/car-intake")}
-                size="middle"
-              >
-                Add New Car
-              </Button>
-
-              <Button
-                type="default"
-                icon={<UploadOutlined />}
-                onClick={handleBulkUploadOpen}
-                size="middle"
-              >
-                Bulk Upload
-              </Button>
+              {/* No "Add New Car" / "Bulk Upload" here: cars are added in
+                  Car Intake, and only reach this list from Car Inventory. */}
             </div>
           </div>
 
@@ -736,121 +656,6 @@ const ReadyToScrapList = () => {
               )
             ) : (
               <div>No document to preview</div>
-            )}
-          </Modal>
-
-          {/* Bulk Upload Modal */}
-          <Modal
-            open={bulkUploadModalVisible}
-            title="Bulk Upload Car Intakes"
-            onCancel={handleBulkUploadClose}
-            footer={[
-              <Button key="cancel" onClick={handleBulkUploadClose}>
-                {bulkUploadResult ? "Close" : "Cancel"}
-              </Button>,
-              <Button
-                key="submit"
-                type="primary"
-                loading={bulkUploadLoading}
-                onClick={handleBulkUploadSubmit}
-                disabled={!bulkUploadFile || bulkUploadResult !== null}
-              >
-                Upload
-              </Button>,
-            ]}
-            width={700}
-            centered
-          >
-            <div style={{ marginBottom: 16 }}>
-              <Typography.Title level={5}>Upload Excel File</Typography.Title>
-              <Typography.Text type="secondary">
-                Select an Excel file (.xlsx or .xls) containing car intake data.
-                <br />
-                <strong>Required column:</strong> VIN
-                <br />
-                <strong>Optional columns:</strong> Make, Model, Year, trim,
-                color, Body Class, Engine, Transmission, Drive, Fuel type, Where
-                (Location), Keys, date In
-              </Typography.Text>
-            </div>
-
-            <Upload
-              accept=".xlsx,.xls"
-              maxCount={1}
-              beforeUpload={() => false}
-              onChange={handleFileChange}
-              fileList={bulkUploadFile ? [bulkUploadFile] : []}
-            >
-              <Button icon={<UploadOutlined />} block>
-                Select Excel File
-              </Button>
-            </Upload>
-
-            {bulkUploadResult && (
-              <div style={{ marginTop: 24 }}>
-                <Typography.Title level={5} style={{ color: "#fff" }}>
-                  Upload Results
-                </Typography.Title>
-                <div
-                  style={{
-                    padding: 16,
-                    background: "#1f1f1f",
-                    border: "1px solid #434343",
-                    borderRadius: 8,
-                  }}
-                >
-                  <div style={{ marginBottom: 8, color: "#e0e0e0" }}>
-                    <strong>Total Records:</strong>{" "}
-                    {bulkUploadResult.summary.total}
-                  </div>
-                  <div style={{ marginBottom: 8, color: "#52c41a" }}>
-                    <strong>Successful:</strong>{" "}
-                    {bulkUploadResult.summary.successful}
-                  </div>
-                  <div style={{ marginBottom: 8, color: "#ff4d4f" }}>
-                    <strong>Failed:</strong> {bulkUploadResult.summary.failed}
-                  </div>
-                  <div style={{ color: "#faad14" }}>
-                    <strong>Skipped:</strong> {bulkUploadResult.summary.skipped}
-                  </div>
-
-                  {(bulkUploadResult.results.failed.length > 0 ||
-                    bulkUploadResult.results.skipped.length > 0) && (
-                      <div style={{ marginTop: 16 }}>
-                        <Typography.Text strong style={{ color: "#e0e0e0" }}>
-                          Details:
-                        </Typography.Text>
-                        <div
-                          style={{
-                            maxHeight: 200,
-                            overflow: "auto",
-                            marginTop: 8,
-                            padding: 8,
-                            background: "#141414",
-                            borderRadius: 4,
-                          }}
-                        >
-                          {bulkUploadResult.results.failed.map((item, index) => (
-                            <div
-                              key={`failed-${index}`}
-                              style={{ marginBottom: 4, color: "#ff7875" }}
-                            >
-                              <strong>Row {item.row}:</strong> {item.reason}
-                            </div>
-                          ))}
-                          {bulkUploadResult.results.skipped.map((item, index) => (
-                            <div
-                              key={`skipped-${index}`}
-                              style={{ marginBottom: 4, color: "#ffc53d" }}
-                            >
-                              <strong>Row {item.row}:</strong> {item.reason}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                </div>
-              </div>
             )}
           </Modal>
 

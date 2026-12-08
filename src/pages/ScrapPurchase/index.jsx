@@ -30,6 +30,7 @@ import PageContentWrapper from "../../components/PageContentWrapper";
 import NumericInput from "../../components/NumericInput";
 import ScrapPurchaseService from "../../services/scrapPurchaseService";
 import { normalizePhone, US_PHONE_REGEX, US_PHONE_MESSAGE, US_PHONE_PLACEHOLDER, US_PHONE_MAX_LENGTH } from "../../utils/phone";
+import { noOnlySpacesRule } from "../../utils/descriptionLimit";
 
 const { Option } = Select;
 
@@ -535,7 +536,7 @@ const ScrapPurchase = () => {
       supplier: values.supplier || undefined,
       paymentMethod: values.paymentMethod || undefined,
       paymentDate: values.paymentDate ? values.paymentDate.toISOString() : undefined,
-      note: values.note || undefined,
+      note: (typeof values.note === "string" ? values.note.trim() : values.note) || undefined,
     };
   };
 
@@ -1082,6 +1083,7 @@ const ScrapPurchase = () => {
                 max: MAX_NOTE,
                 message: `Note can be at most ${MAX_NOTE} characters. Please shorten it.`,
               },
+              noOnlySpacesRule("Note"),
             ]}
           >
             <Input.TextArea
