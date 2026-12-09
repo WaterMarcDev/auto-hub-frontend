@@ -44,6 +44,9 @@ const ReadyToScrapList = () => {
   const [scrapCar, setScrapCar] = useState(null);
   const { user } = useAuth();
   const canMoveToScrapped = ["scraper", "admin"].includes(user?.role?.toLowerCase());
+  // Scraper and Staff can't edit a car from this list (Add New Car and
+  // Bulk Upload were already removed here); Admin and Manager still can.
+  const canEditCar = !["scraper", "staff"].includes(user?.role?.toLowerCase());
   // end here
 
   const [searchTerm, setSearchTerm] = useState("");
@@ -329,18 +332,20 @@ const ReadyToScrapList = () => {
           >
             View
           </Button>
-          <Button
-            type={record?.status === "payment-done" ? "default" : "primary"}
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => navigate(`/car-intake/${record._id}`)}
-            title={
-              record?.status === "payment-done"
-                ? "Cannot edit — payment completed"
-                : "Edit"
-            }
-            disabled={record?.status === "payment-done"}
-          />
+          {canEditCar && (
+            <Button
+              type={record?.status === "payment-done" ? "default" : "primary"}
+              size="small"
+              icon={<EditOutlined />}
+              onClick={() => navigate(`/car-intake/${record._id}`)}
+              title={
+                record?.status === "payment-done"
+                  ? "Cannot edit — payment completed"
+                  : "Edit"
+              }
+              disabled={record?.status === "payment-done"}
+            />
+          )}
 
           {canMoveToScrapped && (
             <Button danger size="small" onClick={() => setScrapCar(record)}>
