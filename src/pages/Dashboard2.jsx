@@ -512,7 +512,11 @@ const Dashboard2 = () => {
         {/* Car Search Modal - Independent */}
         <Modal
           open={carSearchOpen}
-          onCancel={() => setCarSearchOpen(false)}
+          // Closing starts the next search fresh (no old text / results).
+          onCancel={() => {
+            setCarSearchOpen(false);
+            clearCars();
+          }}
           width="80%"
           footer={null}
           title="Search Car"
@@ -557,7 +561,10 @@ const Dashboard2 = () => {
         {/* Part Search Modal - Independent */}
         <Modal
           open={partSearchOpen}
-          onCancel={() => setPartSearchOpen(false)}
+          onCancel={() => {
+            setPartSearchOpen(false);
+            clearParts();
+          }}
           width="80%"
           footer={null}
           title="Search Part"
@@ -645,7 +652,10 @@ const Dashboard2 = () => {
         {/* Customer Search Modal - Independent */}
         <Modal
           open={customerModalOpen}
-          onCancel={() => setCustomerModalOpen(false)}
+          onCancel={() => {
+            setCustomerModalOpen(false);
+            clearCustomers();
+          }}
           width="80%"
           footer={null}
           title="Search Customer"

@@ -16,7 +16,7 @@ import {
   rotateToCanvas,
   cropCanvas,
   enhanceCanvas,
-  canvasToFile,
+  canvasToFileWithin,
 } from "../../utils/imageEnhance";
 
 const { Text } = Typography;
@@ -193,7 +193,7 @@ const ImageAdjustModal = ({ file, onDone, onCancel }) => {
     setError(null);
     try {
       const unchanged = !enhanced && rotation === 0 && crop === FULL;
-      const out = unchanged ? file : await canvasToFile(enhanced?.canvas || croppedCanvas(), file.name);
+      const out = unchanged ? file : await canvasToFileWithin(enhanced?.canvas || croppedCanvas(), file.name);
       onDone(out);
     } catch (e) {
       setError(e.message || "Could not save this photo");

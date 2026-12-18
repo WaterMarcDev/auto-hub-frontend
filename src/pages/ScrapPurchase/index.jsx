@@ -129,6 +129,23 @@ const EllipsisText = ({ text, maxWidth = 220 }) => (
   </Tooltip>
 );
 
+// Errors use one key: clicking Create / Save again replaces the message
+// instead of stacking a new one each time.
+const ERROR_MSG_KEY = "scrap-purchase-error";
+
+// A record's material lines (older records have only the top-level fields).
+const recordLines = (r) =>
+  Array.isArray(r?.items) && r.items.length
+    ? r.items
+    : [{ materialName: r?.materialName, weightLbs: r?.weightLbs, pricePerLb: r?.pricePerLb }];
+
+// Total weight of all materials of a record (null when none is known).
+const recordTotalWeight = (r) => {
+  const known = recordLines(r).filter((it) => it.weightLbs != null && it.weightLbs !== "");
+  if (!known.length) return null;
+  return Number(known.reduce((acc, it) => acc + Number(it.weightLbs || 0), 0).toFixed(2));
+};
+
 // Calculate a single material line total. Kept at module scope so it is stable
 // (no re-creation per render) and reused for display, validation and payload.
 const lineTotalOf = (item) => {
@@ -249,11 +266,11 @@ const ScrapPurchase = () => {
       .replace(/\s+/g, " ");
     const phone = String(values.phone || "").trim();
     if (!fullName) {
-      message.error("Enter the seller name");
+      message.error({ content: "Enter the seller name", key: ERROR_MSG_KEY });
       return;
     }
     if (!US_PHONE_REGEX.test(phone)) {
-      message.error(US_PHONE_MESSAGE);
+      message.error({ content: US_PHONE_MESSAGE, key: ERROR_MSG_KEY });
       return;
     }
 
@@ -282,12 +299,14 @@ const ScrapPurchase = () => {
       sellerForm.resetFields();
       message.success("Seller created and selected");
     } catch (e) {
-      message.error(
-        e?.response?.data?.message ||
+      message.error({
+        content:
+          e?.response?.data?.message ||
           e?.response?.data?.error ||
           e?.message ||
-          "Failed to create seller"
-      );
+          "Failed to create seller",
+        key: ERROR_MSG_KEY,
+      });
     } finally {
       setSavingSeller(false);
     }
@@ -485,7 +504,7 @@ const ScrapPurchase = () => {
 
     const errs = validateItems();
     if (errs.length) {
-      message.error(errs[0]);
+      message.error({ content: errs[0], key: ERROR_MSG_KEY });
       // Throw a validation-shaped error so callers treat it as a form error.
       throw { errorFields: [{ name: "items", errors: errs }] };
     }
@@ -517,7 +536,7 @@ const ScrapPurchase = () => {
       totalOverridden || itemsSum === 0 ? enteredTotal : itemsSum;
     if (grandTotal > MAX_TOTAL || itemsSum > MAX_TOTAL) {
       const msg = `Grand total cannot be more than $${fmtLimit(MAX_TOTAL)}`;
-      message.error(msg);
+      message.error({ content: msg, key: ERROR_MSG_KEY });
       throw { errorFields: [{ name: "totalAmount", errors: [msg] }] };
     }
 
@@ -567,7 +586,7 @@ const ScrapPurchase = () => {
       fetchRecords(1, pagination.pageSize, search);
     } catch (e) {
       if (e && e.errorFields) return; // form validation error
-      message.error(e.message || "Failed to save scrap purchase");
+      message.error({ content: e.message || "Failed to save scrap purchase", key: ERROR_MSG_KEY });
     } finally {
       setSaving(false);
     }
@@ -651,14 +670,50 @@ const ScrapPurchase = () => {
       dataIndex: "weightLbs",
       key: "weightLbs",
       align: "right",
-      render: (v) => (v != null ? Number(v).toLocaleString("en-US") : "N/A"),
+      // Sum of every material's weight; with several materials each
+      // material's weight shows on hover.
+      render: (_, r) => {
+        const total = recordTotalWeight(r);
+        if (total == null) return "N/A";
+        const lines = recordLines(r);
+        const text = total.toLocaleString("en-US");
+        if (lines.length < 2) return text;
+        return (
+          <Tooltip
+            title={lines.map((it, i) => (
+              <div key={i}>
+                {it.materialName || "Scrap Material"}: {Number(it.weightLbs || 0).toLocaleString("en-US")}
+              </div>
+            ))}
+          >
+            <span style={{ borderBottom: "1px dotted" }}>{text}</span>
+          </Tooltip>
+        );
+      },
     },
     {
       title: "Rate / lb",
       dataIndex: "pricePerLb",
       key: "pricePerLb",
       align: "right",
-      render: (v) => `$${Number(v || 0).toFixed(2)}`,
+      // One rate when all materials share it; otherwise "Varies" with each
+      // material's rate on hover.
+      render: (_, r) => {
+        const lines = recordLines(r);
+        const rates = [...new Set(lines.map((it) => Number(it.pricePerLb || 0).toFixed(2)))];
+        if (rates.length < 2) return `$${rates[0] || "0.00"}`;
+        return (
+          <Tooltip
+            title={lines.map((it, i) => (
+              <div key={i}>
+                {it.materialName || "Scrap Material"}: ${Number(it.pricePerLb || 0).toFixed(2)}
+              </div>
+            ))}
+          >
+            <span style={{ borderBottom: "1px dotted" }}>Varies</span>
+          </Tooltip>
+        );
+      },
     },
     {
       title: "Total",

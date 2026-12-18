@@ -8,6 +8,8 @@
 // Images are loaded with crossOrigin="anonymous"; the backend serves
 // /uploads behind its CORS middleware, so the pixels can be read.
 
+import { MAX_IMAGE_SIZE_BYTES } from "./imageRules";
+
 const MAX_SIDE = 2400; // longest side of an enhanced image, in px
 
 export const loadImage = (src) =>
@@ -175,9 +177,34 @@ export const canvasToFile = (canvas, name = "image.jpg", quality = 0.92) =>
     );
   });
 
+// Canvas -> JPEG File no larger than `maxBytes` (the upload limit). Tries
+// a lower JPEG quality first, then shrinks the image a little at a time, so
+// an enhanced (enlarged, sharpened) photo does not fail the 5 MB check.
+const SIZE_QUALITIES = [0.92, 0.85, 0.78, 0.7];
+export async function canvasToFileWithin(canvas, name = "image.jpg", maxBytes = MAX_IMAGE_SIZE_BYTES) {
+  let current = canvas;
+  let file = null;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    for (const quality of SIZE_QUALITIES) {
+      file = await canvasToFile(current, name, quality);
+      if (file.size <= maxBytes) return file;
+    }
+    // Still too large: 85% of the width and height, then try again.
+    const smaller = document.createElement("canvas");
+    smaller.width = Math.max(1, Math.round(current.width * 0.85));
+    smaller.height = Math.max(1, Math.round(current.height * 0.85));
+    const ctx = smaller.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(current, 0, 0, smaller.width, smaller.height);
+    current = smaller;
+  }
+  return file; // the size check after this still reports it, as before
+}
+
 /**
- * Enhances an image URL and resolves to a JPEG File, ready to upload.
+ * Enhances an image URL and resolves to a JPEG File (at most 5 MB), ready
+ * to upload.
  */
 export async function enhanceImageToFile(src, name, opts) {
-  return canvasToFile(enhanceCanvas(await loadImage(src), opts), name);
+  return canvasToFileWithin(enhanceCanvas(await loadImage(src), opts), name);
 }
