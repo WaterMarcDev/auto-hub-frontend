@@ -8,6 +8,8 @@ import {
 } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
+import RoleRoute from "./components/RoleRoute";
+import { SCRAP_CAR_ROLES, SCRAP_PURCHASE_ROLES } from "./utils/routeRoles";
 import Layout from "./components/layout/Layout";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { Spin } from "antd";
@@ -269,7 +271,7 @@ function App() {
                         <Route path="/trim" element={<Trim />} />
                         <Route path="/inventory/add" element={<AddInventoryPage />} />
                         <Route path="/element" element={<Element />} />
-                        <Route path="/element-hub" element={<ElementHub />} />
+                        <Route path="/element-hub" element={<RoleRoute roles={SCRAP_CAR_ROLES}><ElementHub /></RoleRoute>} />
                         <Route path="/part" element={<Part />} />
                         <Route path="/car-intake" element={<CarIntake />} />
                         {/* By Shiva */}
@@ -288,7 +290,7 @@ function App() {
                         {/* ReadyToScrap Route by shiva */}
                         <Route
                           path="/ready-to-scrap"
-                        element={<ReadyToScrapList />}
+                        element={<RoleRoute roles={SCRAP_CAR_ROLES}><ReadyToScrapList /></RoleRoute>}
                         />
                         {/* end here */}
                         
@@ -322,12 +324,12 @@ function App() {
                           path="/car-inventory"
                           element={<CarInventoryList />}
                         />
-                        <Route path="/add-scrap" element={<AddScrap />} />
-                        <Route path="/scrap-list" element={<ScrapList />} />
+                        <Route path="/add-scrap" element={<RoleRoute roles={SCRAP_CAR_ROLES}><AddScrap /></RoleRoute>} />
+                        <Route path="/scrap-list" element={<RoleRoute roles={SCRAP_CAR_ROLES}><ScrapList /></RoleRoute>} />
                         {/* Scrap Material Purchase (independent module) */}
                         <Route
                           path="/scrap-purchase"
-                          element={<ScrapPurchase />}
+                          element={<RoleRoute roles={SCRAP_PURCHASE_ROLES}><ScrapPurchase /></RoleRoute>}
                         />
                         <Route path="/customer/list" element={<CustomerList />} />
                         <Route

@@ -68,10 +68,10 @@ const PersonsDetailsModal = ({ open, persons, onSave, onCancel }) => {
                   label="Full Name"
                   rules={[
                     { required: true, whitespace: true, message: "Full name is required" },
-                    { max: 100, message: "Full name can be at most 100 characters" },
+                    { max: 50, message: "Full name can be at most 50 characters" },
                   ]}
                 >
-                  <Input placeholder="Enter Full Name" maxLength={100} />
+                  <Input placeholder="Enter Full Name" maxLength={50} />
                 </Form.Item>
                 <Form.Item
                   name={[field.name, "mobileNo"]}

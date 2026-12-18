@@ -6,6 +6,7 @@ import { normalizePhone, usPhoneRule, US_PHONE_PLACEHOLDER, US_PHONE_MAX_LENGTH 
 import { yearRule, leadNameRules, LEAD_NAME_MAX_LENGTH, cleanText } from "../utils/leadFormRules";
 import NumericInput from "./NumericInput";
 import { vinRule, normalizeVin, MAX_YEAR } from "./inventory/fieldRules";
+import { noOnlySpacesRule } from "../utils/descriptionLimit";
 
 // Same limits as the server (junkCar.controller.js: JUNK_CAR_TEXT_LIMITS /
 // JUNK_CAR_CRM_LIMITS / MAX_LOCATION_LENGTH).
@@ -216,7 +217,7 @@ const JunkCarRequest = (props) => {
                         <Form.Item
                             name="make"
                             label="Make"
-                            rules={[maxRule(LIMITS.make, "Make")]}
+                            rules={[noOnlySpacesRule("Make"), maxRule(LIMITS.make, "Make")]}
                         >
                             <Input placeholder="Toyota, Honda..." maxLength={LIMITS.make} />
                         </Form.Item>
@@ -226,7 +227,7 @@ const JunkCarRequest = (props) => {
                          <Form.Item
                             name="model"
                             label="Model"
-                            rules={[maxRule(LIMITS.model, "Model")]}
+                            rules={[noOnlySpacesRule("Model"), maxRule(LIMITS.model, "Model")]}
                         >
                             <Input placeholder="Civic, Corolla..." maxLength={LIMITS.model} />
                         </Form.Item>
@@ -255,7 +256,7 @@ const JunkCarRequest = (props) => {
                         <Form.Item
                             name="condition"
                             label="Condition"
-                            rules={[maxRule(LIMITS.condition, "Condition")]}
+                            rules={[noOnlySpacesRule("Condition"), maxRule(LIMITS.condition, "Condition")]}
                         >
                             <Input placeholder="e.g. Running, Not Running" maxLength={LIMITS.condition} />
                         </Form.Item>
@@ -265,7 +266,7 @@ const JunkCarRequest = (props) => {
                         <Form.Item
                             name="location"
                             label="Location"
-                            rules={[maxRule(LIMITS.location, "Location")]}
+                            rules={[noOnlySpacesRule("Location"), maxRule(LIMITS.location, "Location")]}
                         >
                             <Input placeholder="Pickup location (optional)" maxLength={LIMITS.location} showCount />
                         </Form.Item>

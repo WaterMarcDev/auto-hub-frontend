@@ -37,10 +37,19 @@ const errorText = (err) => {
  */
 export const printInvoiceFromApi = async (path) => {
   let html;
+  // The invoice is drawn on the server: send this browser's time zone so the
+  // printed times match the times shown in the lists.
+  let tz;
+  try {
+    tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    tz = undefined; // the server then uses the business's zone
+  }
   try {
     const res = await api.get(path, {
       responseType: "text",
       headers: { Accept: "text/html" },
+      params: tz ? { tz } : undefined,
     });
     html = typeof res.data === "string" ? res.data : "";
   } catch (err) {
