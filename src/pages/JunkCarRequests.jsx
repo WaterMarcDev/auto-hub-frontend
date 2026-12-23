@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
-import { Card, Table, Select, Button, Input, Tag } from "antd";
+import { Card, Table, Select, Button, Input, Tag, message } from "antd";
+
+// Same limit as the server (updateJunkCarRemark).
+const MAX_REMARK_LENGTH = 500;
 import { ArrowLeftOutlined, FileTextOutlined, InboxOutlined } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
 import AddJunkCarRequest from "./AddJunkCarRequest";
@@ -9,8 +12,61 @@ import SourceBadge from "../components/SourceBadge";
 import { cacheManager } from "../utils/cacheManager";
 import ExportButton from "../components/ExportButton";
 import { formatExportDate } from "../utils/exportUtils";
+import { displayPhone } from "../utils/phone";
+import CellText from "./Customer/CellText";
+import { orNA } from "../utils/display";
 
 const { Option } = Select;
+
+// Statuses a lead can be set to — used by both the Status column and the
+// Status filter (backend: utils/junkCarLeads.js). Stored lowercase; the
+// labels are what users see.
+const JUNK_CAR_STATUS_OPTIONS = [
+    { value: "pending", label: "Pending" },
+    { value: "lead converted", label: "Lead Converted" },
+    { value: "lead lost", label: "Lead Lost" },
+    { value: "lead closed", label: "Lead Closed" },
+];
+
+// Retired status still on some older leads: shown (not selectable) until a
+// new status is picked.
+const LEGACY_STATUS_LABELS = { "in progress": "In Progress" };
+
+// Completed leads are not wanted: the backend no longer returns them and
+// scripts/removeCompletedRejectedLeads.js deletes them. Also skipped here so
+// none show while an older backend is still running.
+const REMOVED_STATUSES = new Set(["completed"]);
+
+// Lead Converted / Lead Closed sink to the bottom of the default list. They
+// are never hidden — the Status filter shows them.
+const BOTTOM_STATUSES = new Set(["lead converted", "lead closed"]);
+
+const normalizeStatus = (status) =>
+    (status || "").toString().trim().toLowerCase().replace(/\s+/g, " ");
+
+const statusLabel = (status) =>
+    JUNK_CAR_STATUS_OPTIONS.find((s) => s.value === normalizeStatus(status))?.label ||
+    LEGACY_STATUS_LABELS[normalizeStatus(status)] ||
+    status ||
+    "N/A";
+
+// "First Last" for a populated user, "" otherwise.
+const personName = (person) =>
+    person && typeof person === "object" && person.first_name
+        ? `${person.first_name} ${person.last_name || ""}`.trim()
+        : "";
+
+// The Staff filter: always exactly these names, in this order, even before
+// they have a user account (backend: utils/junkCarLeads.js). A lead matches
+// when its "Lead Assigned By" user's first + last name is this name, so once
+// an account with the same name exists, leads it works show up here.
+const NAMED_STAFF = ["Ankit Dewan", "Jaspreet Singh", "Vijay Kumar"];
+
+const nameKey = (name) => (name || "").trim().toLowerCase().replace(/\s+/g, " ");
+
+// The "Assigned To" column (table and download) is hidden — only "Lead
+// Assigned By" is shown. Its code is kept; set this to true to show it again.
+const SHOW_ASSIGNED_TO_COLUMN = false;
 
 const JUNK_CAR_EXPORT_COLUMNS = [
     { header: "Date", render: (r) => formatExportDate(r.createdAt), width: 18 },
@@ -20,12 +76,12 @@ const JUNK_CAR_EXPORT_COLUMNS = [
     { header: "Make", key: "make", width: 16 },
     { header: "Model", key: "model", width: 16 },
     { header: "Year", key: "year", width: 10 },
-    { header: "VIN / Engine", render: (r) => r.engineOrVin || "-", width: 22 },
-    { header: "Location", render: (r) => r.location || "-", width: 20 },
+    { header: "VIN / Engine", render: (r) => r.engineOrVin || "N/A", width: 22 },
+    { header: "Location", render: (r) => r.location || "N/A", width: 20 },
     {
         header: "Condition",
         render: (r) => {
-            if (!r.condition || r.condition === "none") return "-";
+            if (!r.condition || r.condition === "none") return "N/A";
             if (typeof r.condition === "object") {
                 try {
                     return Object.entries(r.condition)
@@ -39,8 +95,8 @@ const JUNK_CAR_EXPORT_COLUMNS = [
         },
         width: 35,
     },
-    { header: "Message", render: (r) => r.message || "-", width: 35 },
-    { header: "Remark", render: (r) => r.remark || "-", width: 35 },
+    { header: "Message", render: (r) => r.message || "N/A", width: 35 },
+    { header: "Remark", render: (r) => r.remark || "N/A", width: 35 },
     {
         header: "Source",
         render: (r) => {
@@ -54,37 +110,23 @@ const JUNK_CAR_EXPORT_COLUMNS = [
         render: (r) =>
             r.createdBy && typeof r.createdBy === "object" && r.createdBy.first_name
                 ? `${r.createdBy.first_name} ${r.createdBy.last_name || ""}`.trim()
-                : "-",
+                : "N/A",
         width: 20,
     },
-    {
-        header: "Handled By",
-        render: (r) =>
-            r.assignedTo && typeof r.assignedTo === "object" && r.assignedTo.first_name
-                ? `${r.assignedTo.first_name} ${r.assignedTo.last_name || ""}`.trim()
-                : "Vijay Kumar",
-        width: 20,
-    },
-    { header: "Status", render: (r) => r.status || "-", width: 16 },
+    ...(SHOW_ASSIGNED_TO_COLUMN
+        ? [{ header: "Assigned To", render: (r) => personName(r.assignedTo) || "Unassigned", width: 20 }]
+        : []),
+    { header: "Lead Assigned By", render: (r) => personName(r.assignedBy) || "N/A", width: 20 },
+    { header: "Status", render: (r) => statusLabel(r.status), width: 16 },
     { header: "Payment Status", render: (r) => r.paymentStatus || "Not Paid", width: 16 },
 ];
 
-// Mirrors the selectable list on the Part Request page (see
-// src/pages/Requests/index.jsx), plus "Manual" which — unlike Part Request's
-// "Online"/"Offline" — has always been a selectable value here, not just a
-// creation-time default. "eBay"/"Google Business" now included to match the
-// backend's shared BOT_SOURCES whitelist.
+// Only the sources in use (backend: utils/requestSources.js). Old records with
+// a retired source still display it and can be re-tagged to one of these.
 const JUNK_CAR_SOURCE_OPTIONS = [
-    // { value: "manual" },
     { value: "website" },
     { value: "instagram" },
     { value: "facebook" },
-    { value: "whatsApp" },
-    { value: "tiktok" },
-    { value: "ebay" },
-    { value: "google business" },
-    { value: "sms" },
-    { value: "other" },
 ];
 
 const JunkCarRequests = () => {
@@ -92,7 +134,7 @@ const JunkCarRequests = () => {
     const [junkCars, setJunkCars] = useState(() => cacheManager.get("junkCars") || []);
     const [loading, setLoading] = useState(() => !cacheManager.get("junkCars"));
     const [staffUsers, setStaffUsers] = useState([]);    // by shiva
-    const [handledByFilter, setHandledByFilter] = useState("");   // by shiva
+    const [staffFilter, setStaffFilter] = useState("");   // by shiva
     const [sourceFilter, setSourceFilter] = useState("");            // by shiva
     const [statusFilter, setStatusFilter] = useState("");             // by shiva
     const navigate = useNavigate();
@@ -127,6 +169,9 @@ const JunkCarRequests = () => {
         user?.role?.toLowerCase() === "admin" ||
         user?.role?.toLowerCase() === "manager";
 
+    // Admins and managers assign leads; everyone can filter by staff.
+    const canAssignStaff = canEditSource;
+
     // Fetch Staff Users by shiva
     const fetchStaffUsers = async () => {
         try {
@@ -146,10 +191,10 @@ const JunkCarRequests = () => {
             fetchJunkCars(true);
         });
 
-        if (
-            user?.role?.toLowerCase() === "admin" ||
-            user?.role?.toLowerCase() === "manager"
-        ) {
+        // Staff list for the Assigned To dropdown (admins / managers only,
+        // and only while that column is shown). The Staff filter does not
+        // need it — see NAMED_STAFF.
+        if (canAssignStaff && SHOW_ASSIGNED_TO_COLUMN) {
             fetchStaffUsers();
         }
 
@@ -210,9 +255,11 @@ const JunkCarRequests = () => {
     const assignStaff = async (id, assignedTo) => {
         try {
 
+            // null unassigns. The backend records the logged-in user as
+            // "Lead Assigned By".
             await api.patch(
                 `/junk-car/${id}/assign`,
-                { assignedTo }
+                { assignedTo: assignedTo || null }
             );
 
             fetchJunkCars();
@@ -230,7 +277,7 @@ const JunkCarRequests = () => {
 
             await api.patch(
                 `/junk-car/${id}/remark`,
-                { remark }
+                { remark: (remark ?? "").trim() }
             );
 
         } catch (error) {
@@ -239,6 +286,7 @@ const JunkCarRequests = () => {
                 "Remark update failed:",
                 error
             );
+            message.error(error.response?.data?.message || error.message || "Could not save remark");
         }
     };
     // end here
@@ -249,29 +297,36 @@ const JunkCarRequests = () => {
             render: (_, record) =>
                 new Date(record.createdAt).toLocaleDateString(),
         },
+        // Not provided (blank or stored as "none") shows "N/A".
         {
             title: "Name",
             dataIndex: "name",
+            render: (v) => orNA(v),
         },
         {
             title: "Email",
             dataIndex: "email",
+            render: (v) => orNA(v),
         },
         {
             title: "Phone",
             dataIndex: "phone",
+            render: (v) => displayPhone(v, "N/A"),
         },
         {
             title: "Make",
             dataIndex: "make",
+            render: (v) => orNA(v),
         },
         {
             title: "Model",
             dataIndex: "model",
+            render: (v) => orNA(v),
         },
         {
             title: "Year",
-            dataIndex: "year"
+            dataIndex: "year",
+            render: (v) => orNA(v),
         },
         // {
         //     title: "Vehicle",
@@ -280,11 +335,15 @@ const JunkCarRequests = () => {
         // },
         {
             title: "VIN / Engine",
-            render: (_, record) => record.engineOrVin || "none",
+            render: (_, record) => orNA(record.engineOrVin),
         },
         {
             title: "Location",
-            render: (_, record) => record.location || "none",
+            // Location sent by the website, the CRM form or the Automation
+            // Bot ("location"): one line, full text on hover.
+            dataIndex: "location",
+            key: "location",
+            render: (_, record) => <CellText text={record.location} maxWidth={180}>{record.location && record.location !== "none" ? undefined : "N/A"}</CellText>,
         },
         {
             title: "Condition",
@@ -308,7 +367,7 @@ const JunkCarRequests = () => {
             title: "Message",
             dataIndex: "message",
             key: "message",
-            render: (text) => text || "-",
+            render: (text) => text || "N/A",
         },
 
         {
@@ -326,6 +385,7 @@ const JunkCarRequests = () => {
                         maxRows: 2,
                     }}
                     placeholder="Add remark..."
+                    maxLength={MAX_REMARK_LENGTH}
                     disabled={
                         record.status === "completed"
                     }
@@ -345,23 +405,26 @@ const JunkCarRequests = () => {
 
         {
             title: "Status",
-            render: (_, record) => (
-                <Select
-                    placeholder="Select"
-                    value={record.status}
-                    onChange={(value) =>
-                        updateStatus(record._id, value)
-                    }
-                    style={{ width: 150 }}
-                    disabled={
-                        record.status?.toLowerCase() === "completed"
-                    }
-                >
-                    <Option value="pending">Pending</Option>
-                    <Option value="in progress">In Progress</Option>
-                    <Option value="completed">Completed</Option>
-                </Select>
-            ),
+            render: (_, record) => {
+                const current = normalizeStatus(record.status);
+                // A retired status (In Progress) is shown as the current
+                // value but can't be picked again.
+                const options = LEGACY_STATUS_LABELS[current]
+                    ? [...JUNK_CAR_STATUS_OPTIONS, { value: current, label: LEGACY_STATUS_LABELS[current], disabled: true }]
+                    : JUNK_CAR_STATUS_OPTIONS;
+
+                return (
+                    <Select
+                        placeholder="Select"
+                        value={current || undefined}
+                        onChange={(value) =>
+                            updateStatus(record._id, value)
+                        }
+                        style={{ width: 160 }}
+                        options={options}
+                    />
+                );
+            },
         },
         {
             title: "Source",
@@ -401,62 +464,74 @@ const JunkCarRequests = () => {
                     return `${record.createdBy.first_name} ${record.createdBy.last_name || ""}`;
                 }
 
-                return "-";
+                return "N/A";
             },
         },
         {
-            title: "Handled By",
+            // Staff member the lead is assigned to — only set by picking a
+            // name here (status / payment changes don't fill it).
+            title: "Assigned To",
             render: (_, record) => {
+                const assignee =
+                    record.assignedTo && typeof record.assignedTo === "object"
+                        ? record.assignedTo
+                        : null;
 
-                // ─── TEMPORARY DEFAULT ──────────────────────────────────
-                // Current requirement: default "Handled By" display to
-                // "Vijay Kumar" for now, regardless of actual assignment.
-                //
-                // ORIGINAL ACCOUNT-BASED "HANDLED BY" LOGIC IS PRESERVED
-                // BELOW, COMMENTED OUT — NOT DELETED. Re-enable it (restore
-                // `assignedStaff` and the Select's `placeholder`/
-                // `defaultValue` below) when Completed requests need to show
-                // the handler according to the user's account again.
-                //
-                // const assignedStaff =
-                //     record.assignedTo &&
-                //         typeof record.assignedTo === "object" &&
-                //         record.assignedTo.first_name
-                //         ? `${record.assignedTo.first_name} ${record.assignedTo.last_name || ""}`
-                //         : "Unassigned";
-                const assignedStaff = "Vijay Kumar";
+                if (!canAssignStaff) {
+                    return personName(assignee) || (
+                        <span style={{ color: "#999" }}>Unassigned</span>
+                    );
+                }
 
-                // The underlying assignment mechanism (assignStaff / the
-                // Select's onChange / staffUsers options) is left fully
-                // intact and functional — only the displayed placeholder/
-                // defaultValue is temporarily overridden, so real staff
-                // assignment still works and persists exactly as before.
+                const options = staffUsers.map((staff) => ({
+                    value: staff._id,
+                    label: personName(staff),
+                }));
+                // Named staff without an account yet are shown but can't be
+                // picked — an assignment needs a user account.
+                NAMED_STAFF.forEach((name) => {
+                    if (!staffUsers.some((s) => nameKey(personName(s)) === nameKey(name))) {
+                        options.push({ value: `pending:${name}`, label: `${name} (no account yet)`, disabled: true });
+                    }
+                });
+                // Keep the current assignee selectable/visible even when they
+                // are not in the staff list (e.g. an admin who worked it).
+                if (assignee?._id && !options.some((o) => o.value === assignee._id)) {
+                    options.push({ value: assignee._id, label: personName(assignee) || "Unknown user" });
+                }
+
                 return (
                     <Select
-                        defaultValue={
-                            // record.assignedTo &&
-                            //     typeof record.assignedTo === "object" &&
-                            //     record.assignedTo.first_name
-                            //     ? `${record.assignedTo.first_name} ${record.assignedTo.last_name || ""}`
-                            //     : undefined
-                            undefined
-                        }
-                        placeholder={assignedStaff}
+                        value={assignee?._id}
+                        placeholder="Unassigned"
+                        allowClear
+                        options={options}
                         onChange={(value) =>
                             assignStaff(record._id, value)
                         }
                         style={{ width: 180 }}
                         disabled={record.status === "completed"}
-                    >
-                        {staffUsers.map((staff) => (
-                            <Option
-                                key={staff._id}
-                                value={staff._id}
-                            >
-                                {staff.first_name} {staff.last_name}
-                            </Option>
-                        ))}
-                    </Select>
+                    />
+                );
+            },
+        },
+        {
+            // The user who last changed the status, payment or assignee
+            // (set by the backend every time), separate from Assigned To.
+            // "-" until someone works the lead.
+            title: "Lead Assigned By",
+            render: (_, record) => {
+                const name = personName(record.assignedBy);
+                if (!name) return "N/A";
+                return (
+                    <div>
+                        {name}
+                        {record.assignedAt && (
+                            <div style={{ fontSize: 11, color: "#888" }}>
+                                {new Date(record.assignedAt).toLocaleDateString()}
+                            </div>
+                        )}
+                    </div>
                 );
             },
         },
@@ -480,29 +555,36 @@ const JunkCarRequests = () => {
         },
     ];
 
-    const displayedJunkCars = junkCars
+    // Every lead the page shows (Completed leads are left out).
+    const visibleJunkCars = junkCars.filter(
+        (car) => !REMOVED_STATUSES.has(normalizeStatus(car.status))
+    );
+
+    const displayedJunkCars = visibleJunkCars
         .filter((car) => {
-            const handledMatch =
-                !handledByFilter ||
-                (car.assignedTo &&
-                    typeof car.assignedTo === "object" &&
-                    car.assignedTo._id === handledByFilter);
+            // Staff filter: leads whose "Lead Assigned By" is the selected
+            // staff member, matched by name (Assigned To is hidden).
+            const staffMatch =
+                !staffFilter ||
+                nameKey(personName(car.assignedBy)) === staffFilter;
 
             const sourceMatch =
                 !sourceFilter || car.source === sourceFilter;
 
             const statusMatch =
                 !statusFilter ||
-                car.status?.toLowerCase() === statusFilter.toLowerCase();
+                normalizeStatus(car.status) === statusFilter;
 
-            return handledMatch && sourceMatch && statusMatch;
+            return staffMatch && sourceMatch && statusMatch;
         })
         .sort((a, b) => {
-            const aCompleted = a.status?.toLowerCase() === "completed";
-            const bCompleted = b.status?.toLowerCase() === "completed";
+            // Lead Converted / Lead Closed go to the bottom;
+            // newest first within each group.
+            const aBottom = BOTTOM_STATUSES.has(normalizeStatus(a.status));
+            const bBottom = BOTTOM_STATUSES.has(normalizeStatus(b.status));
 
-            if (aCompleted && !bCompleted) return 1;
-            if (!aCompleted && bCompleted) return -1;
+            if (aBottom && !bBottom) return 1;
+            if (!aBottom && bBottom) return -1;
 
             return new Date(b.createdAt) - new Date(a.createdAt);
         });
@@ -513,7 +595,7 @@ const JunkCarRequests = () => {
                 title={
                     <>
                         Junk Car Requests
-                        <span className="request-count-pill">{junkCars.length}</span>
+                        <span className="request-count-pill">{visibleJunkCars.length}</span>
                     </>
                 }
                 extra={
@@ -542,7 +624,7 @@ const JunkCarRequests = () => {
                     </div>
                 }
             >
-                {/* HandledByFilter by shiva */}
+                {/* Staff filter by shiva */}
                 <div
                     className="requests-toolbar"
                     style={{
@@ -558,19 +640,10 @@ const JunkCarRequests = () => {
                         style={{ width: 220 }}
                         allowClear
                         onChange={(value) =>
-                            setHandledByFilter(value || "")
+                            setStaffFilter(value || "")
                         }
-                    >
-
-                        {staffUsers.map((staff) => (
-                            <Option
-                                key={staff._id}
-                                value={staff._id}
-                            >
-                                {staff.first_name} {staff.last_name}
-                            </Option>
-                        ))}
-                    </Select>
+                        options={NAMED_STAFF.map((name) => ({ value: nameKey(name), label: name }))}
+                    />
 
                     {/* Search by source added by shiva */}
                     <Select
@@ -584,16 +657,10 @@ const JunkCarRequests = () => {
                             setSourceFilter(value || "")
                         }
                     >
-                        {/* <Option value="manual">Manual</Option> */}
                         <Option value="website">Website</Option>
                         <Option value="instagram">Instagram</Option>
                         <Option value="facebook">Facebook</Option>
-                        <Option value="whatsApp">WhatsApp</Option>
-                        <Option value="tiktok">TikTok</Option>
-                        <Option value="ebay">eBay</Option>
-                        <Option value="google business">Google Business</Option>
-                        <Option value="sms">SMS</Option>
-                        <Option value="other">Other</Option>
+                        <Option value="offline">Offline (added in CRM)</Option>
                     </Select>
 
                     {/* Search by Status : added by shiva*/}
@@ -607,29 +674,18 @@ const JunkCarRequests = () => {
                         onChange={(value) =>
                             setStatusFilter(value || "")
                         }
-                    >
-                        <Option value="pending">
-                            Pending
-                        </Option>
-
-                        <Option value="in progress">
-                            In Progress
-                        </Option>
-
-                        <Option value="completed">
-                            Completed
-                        </Option>
-
-                        <Option value="rejected">
-                            Rejected
-                        </Option>
-                    </Select>
+                        options={JUNK_CAR_STATUS_OPTIONS}
+                    />
 
                 </div>
 
                 <Table
                     loading={loading}
-                    columns={columns}
+                    columns={
+                        SHOW_ASSIGNED_TO_COLUMN
+                            ? columns
+                            : columns.filter((col) => col.title !== "Assigned To")
+                    }
                     dataSource={displayedJunkCars}
                     // dataSource={
                     //     junkCars.filter((car) => {
@@ -657,7 +713,8 @@ const JunkCarRequests = () => {
                     rowKey="_id"
                     rowClassName={(record) => {
 
-                        if (record.status === "completed") {
+                        // Lead Converted / Lead Closed are faded.
+                        if (BOTTOM_STATUSES.has(normalizeStatus(record.status))) {
                             return "completed-row";
                         }
 
@@ -674,7 +731,7 @@ const JunkCarRequests = () => {
                             <div className="requests-empty-state">
                                 <InboxOutlined />
                                 <span>
-                                    {handledByFilter || sourceFilter || statusFilter
+                                    {staffFilter || sourceFilter || statusFilter
                                         ? "No matching requests found"
                                         : "No junk car requests yet"}
                                 </span>

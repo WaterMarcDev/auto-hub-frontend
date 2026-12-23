@@ -1,5 +1,6 @@
 import axios from "axios";
 import { getSimplifiedErrorString } from "./errorHandler";
+import { trimTextDeep } from "./trimText";
 
 
 const VITE_API_URL = import.meta.env.VITE_API_URL;
@@ -72,16 +73,18 @@ export const carIntakeAPI = {
     });
   },
 
+  // Text is trimmed before saving: a box holding only spaces is sent as ""
+  // (never saved as spaces; the server also refuses spaces-only text).
   createWithJSON: (jsonData) => {
     // For JSON data, use default Content-Type: application/json
-    return api.post("/car-intake", jsonData);
+    return api.post("/car-intake", trimTextDeep(jsonData));
   },
 
   getAll: (params = {}) => api.get("/car-intake", { params }),
 
   getById: (id) => api.get(`/car-intake/${id}`),
 
-  update: (id, data) => api.put(`/car-intake/${id}`, data),
+  update: (id, data) => api.put(`/car-intake/${id}`, trimTextDeep(data)),
 
   delete: (id) => api.delete(`/car-intake/${id}`),
 
@@ -185,6 +188,8 @@ export const authAPI = {
 // VIN API functions
 export const vinAPI = {
   getDetails: (vinNumber) => api.get(`/vin/${vinNumber}`),
+  // Decode only (same checks as Car Intake); creates no Car Intake draft.
+  decode: (vinNumber) => api.get(`/vin/decode/${vinNumber}`),
 };
 
 // Upload API functions
@@ -329,6 +334,8 @@ export const dashboardAPI = {
     api.get("/dashboard/summary-counts", { params }),
   getEarningGoal: (params = {}) =>
     api.get("/dashboard/earning-goal", { params }),
+  // Active Business Records (moved from Analytics)
+  getRecordCounts: () => api.get("/dashboard/record-counts"),
 };
 
 // System & Health Analytics API

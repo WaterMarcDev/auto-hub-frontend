@@ -32,6 +32,11 @@ const BulletIcon = () => (
   />
 );
 
+// The "Integrations" sidebar menu (Marketplace Inbox / Listings / Orders,
+// Platform Connections, eBay Catalog Sync) is hidden for now. Its code is
+// kept — set this to true to show it again.
+const SHOW_INTEGRATIONS_MENU = false;
+
 const Sidebar = ({ isOpen, unreadCount, junkRequestCount, partRequestCount }) => {
   // console.log("Sidebar Loaded");
 
@@ -78,13 +83,16 @@ const Sidebar = ({ isOpen, unreadCount, junkRequestCount, partRequestCount }) =>
     }
 
     // Network & System Health Analytics - Only for Admin
-    if (isAdmin) {
-      items.push({
-        key: "/analytics",
-        icon: <FundOutlined />,
-        label: <Link to="/analytics">Analytics</Link>,
-      });
-    }
+    // Commented out (not deleted): Analytics is hidden for now. Its "Active
+    // Business Records" section moved to the Dashboard. To restore, uncomment
+    // this block and the /analytics route + import in App.jsx.
+    // if (isAdmin) {
+    //   items.push({
+    //     key: "/analytics",
+    //     icon: <FundOutlined />,
+    //     label: <Link to="/analytics">Analytics</Link>,
+    //   });
+    // }
 
     if (isManager || isAdmin) {
       // added by shiva
@@ -184,7 +192,9 @@ const Sidebar = ({ isOpen, unreadCount, junkRequestCount, partRequestCount }) =>
 
       // Social & Marketplace Integrations - Admin and Manager
       // Moved here (between Requests and Master) per request.
-      if (isAdmin || isManager) {
+      // Hidden for now (code kept): set SHOW_INTEGRATIONS_MENU to true to
+      // bring the menu back. The pages and routes are unchanged.
+      if (SHOW_INTEGRATIONS_MENU && (isAdmin || isManager)) {
         items.push({
           key: "integrations",
           icon: <ApiOutlined />,
@@ -294,6 +304,13 @@ const Sidebar = ({ isOpen, unreadCount, junkRequestCount, partRequestCount }) =>
         key: "/inventory-master",
         icon: <BulletIcon />,
         label: <Link to="/inventory-master">Master Parts</Link>,
+      });
+
+      // Parts sold on eBay / Wix, with full order details
+      carPartsChildren.push({
+        key: "/sold-products",
+        icon: <BulletIcon />,
+        label: <Link to="/sold-products">Sold Products</Link>,
       });
 
       carPartsChildren.push({
@@ -424,8 +441,8 @@ const Sidebar = ({ isOpen, unreadCount, junkRequestCount, partRequestCount }) =>
       });
     }
 
-    // Customer - visible for Front Desk, Scraper and Admin
-    if (isFrontDesk || isScraper || isAdmin || isManager) {
+    // Customer - visible for Front Desk, Admin and Manager (hidden for Scraper)
+    if (isFrontDesk || isAdmin || isManager) {
       items.push({
         key: "customer",
         icon: <UserOutlined />,
@@ -445,8 +462,8 @@ const Sidebar = ({ isOpen, unreadCount, junkRequestCount, partRequestCount }) =>
       });
     }
 
-    // Check-In - visible for Front Desk, Scraper and Admin
-    if (isFrontDesk || isScraper || isAdmin || isManager) {
+    // Check-In - visible for Front Desk, Admin and Manager (hidden for Scraper)
+    if (isFrontDesk || isAdmin || isManager) {
       items.push({
         key: "checkin",
         icon: <CarOutlined />,
@@ -467,8 +484,8 @@ const Sidebar = ({ isOpen, unreadCount, junkRequestCount, partRequestCount }) =>
     }
 
 
-    // Waiver - visible for Front Desk, Scraper and Admin
-    if (isFrontDesk || isScraper || isAdmin || isManager) {
+    // Waiver - visible for Front Desk, Admin and Manager (hidden for Scraper)
+    if (isFrontDesk || isAdmin || isManager) {
       items.push({
         key: "waiver",
         icon: <FileProtectOutlined />,
@@ -560,6 +577,11 @@ const Sidebar = ({ isOpen, unreadCount, junkRequestCount, partRequestCount }) =>
           key: "/guide/staff",
           icon: <BulletIcon />,
           label: <Link to="/guide/staff">Staff Guide</Link>,
+        },
+        {
+          key: "/guide/scraper",
+          icon: <BulletIcon />,
+          label: <Link to="/guide/scraper">Scraper Guide</Link>,
         }
       );
     } else if (isFrontDesk) {
@@ -570,11 +592,11 @@ const Sidebar = ({ isOpen, unreadCount, junkRequestCount, partRequestCount }) =>
         label: <Link to="/guide/front-desk">Front Desk Guide</Link>,
       });
     } else if (isScraper) {
-      // Scraper sees Front Desk guide for now
+      // Scraper sees only their guide
       guideChildren.push({
-        key: "/guide/front-desk",
+        key: "/guide/scraper",
         icon: <BulletIcon />,
-        label: <Link to="/guide/front-desk">Front Desk Guide</Link>,
+        label: <Link to="/guide/scraper">Scraper Guide</Link>,
       });
     } else if (isStaff) {
       // Staff sees only their guide
@@ -613,6 +635,7 @@ const Sidebar = ({ isOpen, unreadCount, junkRequestCount, partRequestCount }) =>
       "/add-inventory": "carPartsInventory",
       "/inventory-list": "carPartsInventory",
       "/inventory-master": "carPartsInventory",
+      "/sold-products": "carPartsInventory",
       "/car-inventory": "carInventory",
       "/add-scrap": "scrapCar",
       "/scrap-list": "scrapCar",
@@ -634,6 +657,7 @@ const Sidebar = ({ isOpen, unreadCount, junkRequestCount, partRequestCount }) =>
       "/guide/manager": "userGuides",
       "/guide/front-desk": "userGuides",
       "/guide/staff": "userGuides",
+      "/guide/scraper": "userGuides",
       "/entry-fee": "entryFee",
       "/part-requests": "requests",       // added by shiva
       "/junk-car-requests": "requests",   // added by shiva

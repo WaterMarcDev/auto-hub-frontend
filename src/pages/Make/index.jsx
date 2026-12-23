@@ -37,7 +37,8 @@ const Make = () => {
     const { data } = await makeAPI.getAll({
       page: pagination.page,
       limit: pagination.limit,
-      search,
+      // Leading / trailing spaces are ignored (" toyota" finds "Toyota").
+      search: search.trim(),
     });
     setMakes(data.makes);
     setPagination(data.pagination);
@@ -91,16 +92,20 @@ const Make = () => {
       title: "Make Name",
       key: "name",
       dataIndex: "name",
+      // Long values (e.g. older records) are cut with "..." and shown in full on hover.
+      ellipsis: { showTitle: true },
     },
     {
       title: "Short Name",
       key: "shortName",
       dataIndex: "shortName",
+      ellipsis: { showTitle: true },
     },
     {
       title: "Description",
       key: "description",
       dataIndex: "description",
+      ellipsis: { showTitle: true },
     },
     {
       title: "Actions",
@@ -268,7 +273,11 @@ const Make = () => {
               placeholder="Search Makes"
               value={search}
               variant="outlined"
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                // A new search starts at page 1 (page 3 of the old results may be empty).
+                setSearch(e.target.value);
+                setPagination((p) => (p.page === 1 ? p : { ...p, page: 1 }));
+              }}
               style={{ width: "100%", marginBottom: 16 }}
             />
             <Table

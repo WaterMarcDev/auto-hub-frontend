@@ -21,6 +21,10 @@ import {
 } from "@ant-design/icons";
 import { carIntakeAPI, uploadAPI, makeAPI } from "../utils/api";
 import getStatusColor from "../utils/statusColors";
+import PickupTypeTag from "../components/CarIntake/PickupTypeTag";
+import EnhanceableImage from "../components/ImageEnhance/EnhanceableImage";
+import { formatCarDimensions, formatCarWeight } from "../utils/carDimensions";
+import { getIntakeDescriptions } from "../utils/intakeDescriptions";
 
 const VITE_API_URL = import.meta.env.VITE_API_URL;
 
@@ -137,7 +141,7 @@ const CarIntakeDetails = () => {
           return (
             <Col key={idx}>
               {isImage ? (
-                <Image
+                <EnhanceableImage
                   width={120}
                   src={url}
                   alt={`doc-${idx}`}
@@ -219,7 +223,7 @@ const CarIntakeDetails = () => {
       <Row gutter={[12, 12]}>
         {images.map((img, idx) => (
           <Col key={idx}>
-            <Image
+            <EnhanceableImage
               width={120}
               src={uploadAPI.getImageUrl(img)}
               alt={`${car?.model || car?.make || "car"}-img-${idx}`}
@@ -591,7 +595,7 @@ const CarIntakeDetails = () => {
       <div className="container-fluid">
         <div className="page-content-wrapper">
           <Card
-            title={`${car?.vin || "-"} ${car?.carDetails?.make ? `• ${car?.carDetails?.make}` : ""
+            title={`${car?.vin || "N/A"} ${car?.carDetails?.make ? `• ${car?.carDetails?.make}` : ""
               }`}
             extra={
               <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)}>
@@ -651,6 +655,12 @@ const CarIntakeDetails = () => {
               <Descriptions.Item label="Scrap Yard Location">
                 {car?.carDetails?.scrapYardLocation || "N/A"}
               </Descriptions.Item>
+              <Descriptions.Item label="Vehicle Weight">
+                {formatCarWeight(car?.carDetails?.weight) || "N/A"}
+              </Descriptions.Item>
+              <Descriptions.Item label="Dimensions">
+                {formatCarDimensions(car?.carDetails) || "N/A"}
+              </Descriptions.Item>
               <Descriptions.Item label="Has Keys">
                 <Tag color={car?.carDetails?.keys ? "blue" : "red"}>
                   {car?.carDetails?.keys ? "Yes" : "No"}
@@ -663,6 +673,9 @@ const CarIntakeDetails = () => {
               </Descriptions.Item>
               <Descriptions.Item label="Final Price">
                 {car?.price?.finalPrice ? `$${car?.price?.finalPrice}` : "N/A"}
+              </Descriptions.Item>
+              <Descriptions.Item label="Pull Type (You Pull / We Pull)">
+                <PickupTypeTag value={car?.kyc?.pickupType} />
               </Descriptions.Item>
               <Descriptions.Item label="Vehicle Source">
                 {car?.kyc?.vehicleSource || "N/A"}
@@ -693,36 +706,52 @@ const CarIntakeDetails = () => {
               </Descriptions.Item>
 
               <Descriptions.Item label="Seller Signature" span={2}>
-                {car?.kyc?.seller?.signatureImage ? (
+                {/* The signature drawn in this intake; older intakes (saved
+                    before it was stored) fall back to the seller's own. */}
+                {car?.kyc?.sellerSignature || car?.kyc?.seller?.signatureImage ? (
                   <div
                     style={{
                       padding: 12,
                       backgroundColor: "#f5f5f5",
                       borderRadius: 8,
                       border: "1px solid #d9d9d9",
-                      display: "inline-block",
-                      maxWidth: "100%",
+                      display: "block",
+                      width: "100%",
+                      maxWidth: 424,
                     }}
                   >
                     <Image
-                      src={car.kyc.seller.signatureImage}
+                      src={uploadAPI.getImageUrl(
+                        car.kyc.sellerSignature || car.kyc.seller.signatureImage
+                      )}
                       alt="Seller Signature"
+                      width="100%"
                       style={{
-                        maxWidth: "400px",
                         maxHeight: "150px",
+                        objectFit: "contain",
                         backgroundColor: "white",
                         border: "1px solid #d9d9d9",
                       }}
                       preview={{
                         mask: "View Signature",
                         getContainer: getPreviewContainer,
+                        // The signature is a transparent PNG: show it on
+                        // white, not on the dark preview background.
+                        rootClassName: "signature-image-preview",
                       }}
                     />
                   </div>
                 ) : (
-                  <></>
+                  "N/A"
                 )}
               </Descriptions.Item>
+
+              {/* Every description entered during the intake. */}
+              {getIntakeDescriptions(car).map((d) => (
+                <Descriptions.Item key={d.label} label={d.label} span={2}>
+                  <span style={{ whiteSpace: "pre-wrap" }}>{d.value || "N/A"}</span>
+                </Descriptions.Item>
+              ))}
 
               <Descriptions.Item label="Images" span={2}>
                 {renderImages()}

@@ -15,26 +15,78 @@ import { DeleteOutlined, ArrowLeftOutlined } from "@ant-design/icons";
 import TitleBox from "../../components/TitleBox";
 import CameraUpload from "../../components/CameraUpload";
 import PageContentWrapper from "../../components/PageContentWrapper";
+import { isRemovedPart } from "../../utils/removedParts";
+import UnitInput from "../../components/UnitInput";
+import NumericInput from "../../components/NumericInput";
+import { TEXT_LIMITS, cleanText, weightError } from "../../components/inventory/fieldRules";
 
 import {
     inventoryAPI,
     uploadAPI,
     assetTagsAPI,
+    partAPI,
 } from "../../utils/api";
 
-const EditableCell = ({ value: initial, onCommit, placeholder }) => {
+const toTitle = (s) =>
+    s.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/\b\w/g, (c) => c.toUpperCase());
+
+// Key of a catalog part in an intake's partDetails.parts ("Front Bumper" ->
+// "frontBumper"): the same key the Car Intake Step 3 table (CarDiagnosis.jsx)
+// uses when it saves the parts.
+const intakePartKey = (name) => {
+    const words = String(name || "")
+        .replace(/[^a-zA-Z0-9 ]+/g, " ")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+    if (!words.length) return "";
+    return (
+        words[0].toLowerCase() +
+        words
+            .slice(1)
+            .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+            .join("")
+    );
+};
+
+const EditableCell = ({ value: initial, onCommit, placeholder, numeric = false, maxLength }) => {
     const [val, setVal] = useState(initial ?? "");
 
     useEffect(() => setVal(initial ?? ""), [initial]);
 
+    // Weight: numbers only, 0 - 10,000 with up to 2 decimals.
+    if (numeric) {
+        const error = weightError(val);
+        return (
+            <>
+                <NumericInput
+                    size="small"
+                    value={val}
+                    placeholder={placeholder}
+                    maxLength={8}
+                    status={error ? "error" : undefined}
+                    onChange={setVal}
+                    onBlur={() => onCommit(val)}
+                    onPressEnter={() => onCommit(val)}
+                />
+                {error && (
+                    <div style={{ color: "#ff4d4f", fontSize: 12, marginTop: 2 }}>{error}</div>
+                )}
+            </>
+        );
+    }
+
+    // Text: spaces at the ends are dropped when the value is committed.
+    const commit = () => onCommit(cleanText(val) ?? "");
     return (
         <Input
             size="small"
             value={val}
             placeholder={placeholder}
+            maxLength={maxLength}
             onChange={(e) => setVal(e.target.value)}
-            onBlur={() => onCommit(val)}
-            onPressEnter={() => onCommit(val)}
+            onBlur={commit}
+            onPressEnter={commit}
         />
     );
 };
@@ -52,6 +104,9 @@ const AddInventoryPage = () => {
     const [imagePreviewUrl, setImagePreviewUrl] = useState("");
 
     const [tagCache, setTagCache] = useState({});
+    // Part code of each catalog part, keyed like the intake parts
+    // ("fuelTank" -> "021"), shown in the Code column.
+    const [catalogCodes, setCatalogCodes] = useState({});
     const searchDebounceRef = useRef(null);
 
     useEffect(() => {
@@ -73,8 +128,35 @@ const AddInventoryPage = () => {
                 console.error("Failed to load existing inventory for VIN", err);
             }
 
+            // Catalog units, keyed like the Car Intake Step 3 rows, for parts
+            // whose intake record has no unit (see maxUnit below).
+            let catalogUnits = {};
+            try {
+                const res = await partAPI.getAll({ limit: 1000 });
+                const list = res?.data?.parts || res?.data || [];
+                if (Array.isArray(list)) {
+                    const codes = {};
+                    list.forEach((cp) => {
+                        const ck = intakePartKey(cp.name).toLowerCase();
+                        if (ck && cp.code && !(ck in codes)) codes[ck] = cp.code;
+                    });
+                    setCatalogCodes(codes);
+                    list.forEach((cp) => {
+                        const k = intakePartKey(cp.name);
+                        const u = Number(cp.unit);
+                        if (k && !(k in catalogUnits) && Number.isFinite(u) && u > 0) {
+                            catalogUnits[k] = u;
+                        }
+                    });
+                }
+            } catch (err) {
+                console.error("Failed to load parts catalog", err);
+            }
+
             const allSelectedKeys = Object.keys(record.partDetails.parts || {}).filter(
-                (key) => record.partDetails.parts[key]?.selected
+                // Parts removed from the CRM (A1, A2, Windshield, Heated Windshield)
+                // are not added to inventory.
+                (key) => record.partDetails.parts[key]?.selected && !isRemovedPart(key)
             );
 
             const parts = {};
@@ -84,10 +166,20 @@ const AddInventoryPage = () => {
                 if (existingPartNames.has(key)) return;
 
                 const p = record.partDetails.parts[key];
+                // Unit cannot go above what was recorded for this part at
+                // Car Intake (Step 3 caps that at the catalog unit). When
+                // the intake has no unit, the catalog unit is the cap.
+                // The server applies the same rule (bulkCreateInventory).
+                const recorded = Number(p.unit);
+                const maxUnit =
+                    Number.isFinite(recorded) && recorded > 0
+                        ? recorded
+                        : catalogUnits[key];
                 parts[key] = {
                     extracted: !!p.extracted,
                     cleaned: !!p.cleaned,
                     unit: p.unit || 0,
+                    maxUnit,
                     placed: p.placed || "",
                     dimensions: p.dimensions || "",
                     weight: p.weight || "",
@@ -99,6 +191,19 @@ const AddInventoryPage = () => {
 
             setInventoryRecord(record);
             setInventoryParts(parts);
+
+            // Intakes saved before the Step 3 weight rule may hold weights
+            // the inventory refuses (e.g. 3 decimals): say which, so they
+            // can be fixed in the Weight column before Submit.
+            const badWeights = Object.values(parts)
+                .filter((p) => weightError(p.weight))
+                .map((p) => toTitle(p.label));
+            if (badWeights.length) {
+                message.warning(
+                    `Fix the Weight for: ${badWeights.join(", ")} (a number up to 15,000 with at most 2 decimals) before submitting.`,
+                    8
+                );
+            }
         })();
     }, [state, navigate]);
 
@@ -108,9 +213,6 @@ const AddInventoryPage = () => {
             [key]: { ...prev[key], [field]: value },
         }));
     };
-
-    const toTitle = (s) =>
-        s.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/\b\w/g, (c) => c.toUpperCase());
 
     const handleImageUpload = (key, res) => {
         const imageUrl = res?.imageUrl || res?.url || res;
@@ -198,6 +300,32 @@ const AddInventoryPage = () => {
             return;
         }
 
+        const badWeight = partsToCreate.find((p) => weightError(p.weight));
+        if (badWeight) {
+            message.error(`${toTitle(badWeight.label)}: ${weightError(badWeight.weight)}`);
+            return;
+        }
+
+        const tooManyUnits = partsToCreate.find(
+            (p) => p.maxUnit !== undefined && Number(p.unit) > p.maxUnit
+        );
+        if (tooManyUnits) {
+            message.error(
+                `${toTitle(tooManyUnits.label)}: Unit cannot be more than ${tooManyUnits.maxUnit} (recorded at Car Intake)`
+            );
+            return;
+        }
+
+        const longDimensions = partsToCreate.find(
+            (p) => (cleanText(p.dimensions) || "").length > TEXT_LIMITS.dimensions
+        );
+        if (longDimensions) {
+            message.error(
+                `${toTitle(longDimensions.label)}: Dimensions must be at most ${TEXT_LIMITS.dimensions} characters`
+            );
+            return;
+        }
+
         setLoading(true);
         try {
             // One request for the whole car (one request per part tripped the
@@ -218,9 +346,9 @@ const AddInventoryPage = () => {
                     unit: p.unit,
                     cleaned: p.cleaned,
                     quality: p.quality,
-                    location: p.placed,
-                    weight: p.weight,
-                    dimensions: p.dimensions,
+                    location: cleanText(p.placed),
+                    weight: cleanText(p.weight),
+                    dimensions: cleanText(p.dimensions),
                     image: partImages[p.key] || null,
                     assetTagId: p.assetTagId || null,
                 })),
@@ -236,7 +364,10 @@ const AddInventoryPage = () => {
             if (failed > 0) {
                 // Stay on the page with only the parts that still need adding,
                 // so Submit can simply be pressed again.
-                const failedNames = results.filter((r) => r.status === "failed").map((r) => r.partName);
+                // Name each failed part with the server's reason (e.g. a bad weight).
+                const failedNames = results
+                    .filter((r) => r.status === "failed")
+                    .map((r) => (r.message ? `${toTitle(r.partName)} (${r.message})` : toTitle(r.partName)));
                 const done = new Set(results.filter((r) => r.status !== "failed").map((r) => r.partName));
                 setInventoryParts((prev) => {
                     const next = {};
@@ -246,7 +377,7 @@ const AddInventoryPage = () => {
                     return next;
                 });
                 message.error(
-                    `Added ${created} part(s). ${failed} part(s) could not be added: ${failedNames.map(toTitle).join(", ")}`
+                    `Added ${created} part(s). ${failed} part(s) could not be added: ${failedNames.join(", ")}`
                 );
                 return;
             }
@@ -279,6 +410,7 @@ const AddInventoryPage = () => {
     const dataSource = Object.keys(inventoryParts).map((k) => ({
         key: k,
         name: toTitle(inventoryParts[k].label),
+        code: catalogCodes[String(k).toLowerCase()] || null,
         inventoryId: inventoryParts[k]._id || null,
     }));
 
@@ -411,6 +543,14 @@ const AddInventoryPage = () => {
             ),
         },
         {
+            // Master part code (alphabetical order of the names, 001 first).
+            title: "Code",
+            dataIndex: "code",
+            width: 70,
+            fixed: "left",
+            render: (v) => v || "N/A",
+        },
+        {
             title: "Part Name",
             dataIndex: "name",
             width: 130,
@@ -419,15 +559,25 @@ const AddInventoryPage = () => {
         {
             title: "Unit",
             width: 90,
-            render: (_, r) => (
-                <InputNumber
-                    size="small"
-                    min={0}
-                    style={{ width: "100%" }}
-                    value={inventoryParts[r.key]?.unit}
-                    onChange={(v) => handleInventoryChange(r.key, "unit", v)}
-                />
-            ),
+            render: (_, r) => {
+                // Capped at the unit recorded at Car Intake (QA 077).
+                const max = inventoryParts[r.key]?.maxUnit;
+                return (
+                    <UnitInput
+                        size="small"
+                        min={0}
+                        max={max}
+                        title={max !== undefined ? `Up to ${max} (recorded at Car Intake)` : undefined}
+                        style={{ width: "100%" }}
+                        value={inventoryParts[r.key]?.unit}
+                        onChange={(v) => {
+                            let next = v;
+                            if (max !== undefined && Number(next) > max) next = max;
+                            handleInventoryChange(r.key, "unit", next);
+                        }}
+                    />
+                );
+            },
         },
         {
             title: "Quality",
@@ -455,6 +605,7 @@ const AddInventoryPage = () => {
                 <EditableCell
                     value={inventoryParts[r.key]?.placed}
                     placeholder="Location"
+                    maxLength={TEXT_LIMITS.location}
                     onCommit={(v) => handleInventoryChange(r.key, "placed", v)}
                 />
             ),
@@ -467,6 +618,7 @@ const AddInventoryPage = () => {
                     value={inventoryParts[r.key]?.weight}
                     placeholder="Weight"
                     onCommit={(v) => handleInventoryChange(r.key, "weight", v)}
+                    numeric
                 />
             ),
         },
@@ -477,6 +629,7 @@ const AddInventoryPage = () => {
                 <EditableCell
                     value={inventoryParts[r.key]?.dimensions}
                     placeholder="Dimensions"
+                    maxLength={TEXT_LIMITS.dimensions}
                     onCommit={(v) => handleInventoryChange(r.key, "dimensions", v)}
                 />
             ),
@@ -487,12 +640,22 @@ const AddInventoryPage = () => {
             render: (_, r) => {
                 const img = partImages[r.key];
 
+                // Thumbnail and delete button side by side (the button used
+                // to sit on top of the image's corner: QA 039).
                 return img ? (
-                    <div style={{ position: "relative", width: 70 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         <img
                             src={uploadAPI.getImageUrl(img)}
                             alt="Part"
-                            style={{ width: 60, cursor: "pointer" }}
+                            title="Click to preview"
+                            style={{
+                                width: 60,
+                                height: 45,
+                                objectFit: "cover",
+                                borderRadius: 4,
+                                cursor: "pointer",
+                                flexShrink: 0,
+                            }}
                             onClick={() =>
                                 handlePreviewImage(uploadAPI.getImageUrl(img))
                             }
@@ -502,12 +665,10 @@ const AddInventoryPage = () => {
                             type="text"
                             size="small"
                             danger
+                            title="Remove image"
+                            aria-label="Remove image"
                             onClick={() => handleRemoveImage(r.key)}
-                            style={{
-                                position: "absolute",
-                                top: -6,
-                                right: -6,
-                            }}
+                            style={{ flexShrink: 0 }}
                         />
                     </div>
                 ) : (

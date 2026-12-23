@@ -22,6 +22,7 @@ import { useNavigate } from "react-router-dom";
 import TitleBox from "../../components/TitleBox";
 import getStatusColor from "../../utils/statusColors";
 import PageContentWrapper from "../../components/PageContentWrapper";
+import SignaturePreviewImage from "../../components/SignaturePreviewImage";
 
 const SellerList = () => {
   const [sellers, setSellers] = useState([]);
@@ -658,6 +659,7 @@ const SellerList = () => {
       </Modal>
       <Modal
         title={"Signature Preview"}
+        destroyOnHidden
         open={sigModalVisible}
         footer={null}
         onCancel={closeSignatureModal}
@@ -666,11 +668,7 @@ const SellerList = () => {
         bodyStyle={{ background: "#fff", textAlign: "center" }}
       >
         {sigModalUrl ? (
-          <img
-            src={sigModalUrl}
-            alt="Signature"
-            style={{ maxWidth: "100%", maxHeight: "60vh", background: "#fff" }}
-          />
+          <SignaturePreviewImage key={sigModalUrl} src={sigModalUrl} />
         ) : (
           <div style={{ textAlign: "center" }}>No signature</div>
         )}

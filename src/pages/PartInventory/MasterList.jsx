@@ -1,11 +1,25 @@
-import React, { useState, useEffect } from "react";
-import { Table, Input, Button, Space, Card, message, Select } from "antd";
+import React, { useState, useEffect, useRef } from "react";
+import { Table, Input, Button, Space, Card, message, Select, Tag, Tooltip } from "antd";
+import { Link } from "react-router-dom";
+import StockActions from "../../components/inventory/StockActions";
+import { cacheManager } from "../../utils/cacheManager";
+
+const SALE_CHANNEL_LABEL = { ebay: "on eBay", wix: "on Wix", crm: "in store" };
 import {
   PlusOutlined,
   SearchOutlined,
   CloseCircleOutlined,
 } from "@ant-design/icons";
-import { makeAPI, modelAPI, trimAPI, inventoryAPI } from "../../utils/api";
+import { makeAPI, modelAPI, trimAPI, inventoryAPI, partAPI } from "../../utils/api";
+
+// Code dropdown search: spaces ignored; a number also finds its padded code
+// ("  21" -> 021).
+const matchCodeOption = (input, option) => {
+  const text = String(input ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  if (!text) return true;
+  if (/^[0-9]{1,9}$/.test(text) && option?.value === String(Number(text)).padStart(3, "0")) return true;
+  return String(option?.label ?? "").toLowerCase().includes(text);
+};
 import TitleBox from "../../components/TitleBox";
 import PageContentWrapper from "../../components/PageContentWrapper";
 import AddInventoryModal from "../../components/AddInventoryModal";
@@ -13,6 +27,11 @@ import AddInventoryModal from "../../components/AddInventoryModal";
 const MasterList = () => {
   const [loading, setLoading] = useState(false);
   const [parts, setParts] = useState([]);
+  // Code dropdown: every part code ("021 — Fuel Tank"); the chosen code is
+  // also kept in a ref so every reload (paging, other filters) includes it.
+  const [codeOptions, setCodeOptions] = useState([]);
+  const [selectedCode, setSelectedCode] = useState(null);
+  const selectedCodeRef = useRef(null);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [total, setTotal] = useState(0);
@@ -29,6 +48,19 @@ const MasterList = () => {
   const [selectedTrim, setSelectedTrim] = useState(null);
   const [addInventoryModalVisible, setAddInventoryModalVisible] =
     useState(false);
+  // Stock filter: parts sold on eBay/Wix are out of stock, so the list shows
+  // available parts by default. "sold" / "all" show sold parts too.
+  const [stockFilter, setStockFilter] = useState("available");
+
+  // Stock adjustments are for admins/managers; anyone can record a sale.
+  const canAdjust = (() => {
+    try {
+      const role = JSON.parse(localStorage.getItem("user"))?.role?.toLowerCase();
+      return role === "admin" || role === "manager";
+    } catch {
+      return false;
+    }
+  })();
 
   const loadMakes = async () => {
     try {
@@ -77,7 +109,8 @@ const MasterList = () => {
     q = search,
     make = selectedMake,
     model = selectedModel,
-    trim = selectedTrim
+    trim = selectedTrim,
+    stock = stockFilter
   ) => {
     setLoading(true);
     try {
@@ -86,6 +119,8 @@ const MasterList = () => {
       if (make) params.make = make;
       if (model) params.model = model;
       if (trim) params.trim = trim;
+      if (stock && stock !== "all") params.saleStatus = stock;
+      if (selectedCodeRef.current) params.partCode = selectedCodeRef.current;
 
       const res = await inventoryAPI.getPartsMaster(params);
       const data = res.data || res;
@@ -106,11 +141,29 @@ const MasterList = () => {
   };
 
   useEffect(() => {
-    // initial load: makes + parts (inline to avoid stale-deps warnings)
+    // initial load only: makes + parts (inline to avoid stale-deps warnings).
+    // It must NOT re-run when the page size changes: fetchParts (pagination
+    // onChange) already loads the new page size with the search and filters,
+    // and re-running this unfiltered load wiped the search results (QA 040).
     loadMakes();
+    // All assigned codes, in code order (= alphabetical), for the dropdown.
     (async () => {
       try {
-        const params = { page: 1, limit };
+        const res = await partAPI.getAll({ limit: 1000 });
+        const list = res?.data?.parts || [];
+        setCodeOptions(
+          list
+            .filter((p) => p.code)
+            .sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true }))
+            .map((p) => ({ value: p.code, label: `${p.code} — ${p.name}` }))
+        );
+      } catch (err) {
+        console.error("Failed to load part codes", err);
+      }
+    })();
+    (async () => {
+      try {
+        const params = { page: 1, limit, saleStatus: "available" };
         const res = await inventoryAPI.getPartsMaster(params);
         const data = res.data || res;
         setParts(data.parts || []);
@@ -123,7 +176,8 @@ const MasterList = () => {
         console.error("Failed to fetch master parts", err);
       }
     })();
-  }, [limit]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     // when make changes, reload models and clear dependent filters
@@ -139,6 +193,15 @@ const MasterList = () => {
     setSelectedTrim(null);
     setTrimOptions([]);
   }, [selectedModel]);
+
+  // Live refresh: any stock change (eBay/Wix sale, in-store sale, return,
+  // adjustment) re-loads the current page with the current filters.
+  const refreshRef = useRef(null);
+  refreshRef.current = () => fetchParts(page, limit);
+  useEffect(() => {
+    const unsub = cacheManager.subscribe("inventory", () => refreshRef.current?.());
+    return () => unsub && unsub();
+  }, []);
 
   const handleSearch = () => {
     setSearch(searchInput);
@@ -186,7 +249,7 @@ const MasterList = () => {
           >
             <Space.Compact style={{ flex: 1, maxWidth: 600 }} size="middle">
               <Input
-                placeholder="Search part name..."
+                placeholder="Search part name or code..."
                 value={searchInput}
                 onChange={(e) => {
                   setSearchInput(e.target.value);
@@ -217,6 +280,23 @@ const MasterList = () => {
             </Space.Compact>
 
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              {/* Part code: shows every item of that part, any make / model / year. */}
+              <Select
+                allowClear
+                showSearch
+                placeholder="Code"
+                options={codeOptions}
+                filterOption={matchCodeOption}
+                style={{ minWidth: 200 }}
+                popupMatchSelectWidth={false}
+                value={selectedCode}
+                onChange={(val) => {
+                  selectedCodeRef.current = val || null;
+                  setSelectedCode(val || null);
+                  fetchParts(1, limit, searchInput, selectedMake, selectedModel, selectedTrim);
+                }}
+              />
+
               <Select
                 allowClear
                 placeholder="Make"
@@ -270,9 +350,33 @@ const MasterList = () => {
                 }}
               />
 
+              <Select
+                value={stockFilter}
+                style={{ minWidth: 150 }}
+                options={[
+                  { label: "In stock", value: "available" },
+                  { label: "Sold / out of stock", value: "sold" },
+                  { label: "All parts", value: "all" },
+                ]}
+                onChange={(val) => {
+                  setStockFilter(val);
+                  fetchParts(
+                    1,
+                    limit,
+                    searchInput,
+                    selectedMake,
+                    selectedModel,
+                    selectedTrim,
+                    val
+                  );
+                }}
+              />
+
               <Button
                 onClick={() => {
                   // clear all filters and search
+                  selectedCodeRef.current = null;
+                  setSelectedCode(null);
                   setSearchInput("");
                   setSearch("");
                   setSelectedMake(null);
@@ -280,8 +384,9 @@ const MasterList = () => {
                   setSelectedTrim(null);
                   setModelOptions([]);
                   setTrimOptions([]);
-                  // fetch unfiltered list
-                  fetchParts(1, limit, "", null, null, null);
+                  setStockFilter("available");
+                  // fetch unfiltered list (in-stock parts)
+                  fetchParts(1, limit, "", null, null, null, "available");
                 }}
                 icon={<CloseCircleOutlined />}
               >
@@ -326,6 +431,17 @@ const MasterList = () => {
                 minWidth: 80,
                 fixed: "left",
                 render: (_, __, i) => (page - 1) * limit + i + 1,
+              },
+              {
+                // Master part code (Fuel Tank = 001): search it above to see
+                // every Fuel Tank, any make / model / year.
+                title: "Code",
+                dataIndex: "partCode",
+                key: "partCode",
+                width: 80,
+                minWidth: 80,
+                fixed: "left",
+                render: (v) => v || "N/A",
               },
               {
                 title: "Part Name",
@@ -393,11 +509,90 @@ const MasterList = () => {
                 minWidth: 100,
               },
               {
+                title: "Qty",
+                key: "qty",
+                minWidth: 70,
+                render: (_, r) => (
+                  <Tooltip title={r.quantitySold ? `${r.quantitySold} sold so far` : undefined}>
+                    <strong>{r.quantityAvailable ?? 1}</strong>
+                  </Tooltip>
+                ),
+              },
+              {
+                title: "Status",
+                key: "saleStatus",
+                minWidth: 150,
+                render: (_, r) => (
+                  <Space direction="vertical" size={2}>
+                    {r.saleStatus === "sold" ? (
+                      <Link to="/sold-products">
+                        <Tag color="red">
+                          {r.sale?.channel
+                            ? `Sold ${SALE_CHANNEL_LABEL[r.sale.channel] || ""}`
+                            : "Out of stock"}
+                          {r.sale?.orderNumber ? ` #${r.sale.orderNumber}` : ""}
+                        </Tag>
+                      </Link>
+                    ) : (
+                      <Tag color="green">In stock</Tag>
+                    )}
+                    {r.returnStatus && !["inspection_passed", "closed"].includes(r.returnStatus) && (
+                      <Link to="/sold-products">
+                        <Tag color={r.returnStatus === "inspection_failed" ? "red" : "gold"}>
+                          Return: {r.returnStatus.replace(/_/g, " ")}
+                        </Tag>
+                      </Link>
+                    )}
+                    {r.ebayQuantitySync && r.ebayQuantitySync.status !== "synced" && r.ebayQuantitySync.status !== "skipped" && (
+                      <Tooltip title={r.ebayQuantitySync.lastError || "Waiting to update eBay"}>
+                        <Tag color={["failed", "dead"].includes(r.ebayQuantitySync.status) ? "red" : "blue"}>
+                          eBay {r.ebayQuantitySync.status === "pending" ? "update pending" : "update failed"}
+                        </Tag>
+                      </Tooltip>
+                    )}
+                  </Space>
+                ),
+              },
+              {
                 title: "SKU",
                 dataIndex: "sku",
                 key: "sku",
                 minWidth: 100,
+              },
+              {
+                title: "Asset Tag",
+                dataIndex: "assetTag",
+                key: "assetTag",
+                minWidth: 120,
+                render: (v) => (v ? <Tag color="geekblue">{v}</Tag> : <span style={{ color: "#999" }}>Unassigned</span>),
+              },
+              {
+                title: "Remarks",
+                dataIndex: "remarks",
+                key: "remarks",
+                minWidth: 160,
+                ellipsis: { showTitle: false },
+                render: (v) =>
+                  v ? (
+                    <Tooltip title={v} placement="topLeft">
+                      {v}
+                    </Tooltip>
+                  ) : (
+                    "-"
+                  ),
+              },
+              {
+                title: "Stock",
+                key: "stockActions",
                 fixed: "right",
+                minWidth: 170,
+                render: (_, r) => (
+                  <StockActions
+                    part={r}
+                    canAdjust={canAdjust}
+                    onDone={() => fetchParts(page, limit)}
+                  />
+                ),
               },
             ]}
             className="dark-table"

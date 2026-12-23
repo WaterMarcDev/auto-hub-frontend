@@ -19,6 +19,7 @@ import { customerAPI, uploadAPI } from "../../utils/api";
 import { useNavigate } from "react-router-dom";
 import TitleBox from "../../components/TitleBox";
 import PageContentWrapper from "../../components/PageContentWrapper";
+import SignaturePreviewImage from "../../components/SignaturePreviewImage";
 
 const BuyerList = () => {
   const [buyers, setBuyers] = useState([]);
@@ -348,6 +349,7 @@ const BuyerList = () => {
       </Modal>
       <Modal
         title={"Signature Preview"}
+        destroyOnHidden
         open={sigModalVisible}
         footer={null}
         onCancel={closeSignatureModal}
@@ -365,11 +367,7 @@ const BuyerList = () => {
         bodyStyle={{ background: "#fff", textAlign: "center" }}
       >
         {sigModalUrl ? (
-          <img
-            src={sigModalUrl}
-            alt="Signature"
-            style={{ maxWidth: "100%", maxHeight: "60vh", background: "#fff" }}
-          />
+          <SignaturePreviewImage key={sigModalUrl} src={sigModalUrl} />
         ) : (
           <div style={{ textAlign: "center" }}>No signature</div>
         )}

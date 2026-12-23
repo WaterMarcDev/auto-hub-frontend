@@ -333,9 +333,19 @@ const CarInventoryList = () => {
       ? String(col.dataIndex[0])
       : String(col.dataIndex || "");
 
-  const [visibleColumns, setVisibleColumns] = React.useState(
+  // Visible columns: every column again after a page refresh (the choice is
+  // not remembered, like every other list). A choice saved by the older
+  // version of this page is cleared.
+  const [visibleColumns, setVisibleColumns] = useState(() =>
     allColumns.map((c) => getColKey(c))
   );
+  useEffect(() => {
+    try {
+      window.localStorage.removeItem("autohub.columns.carInventoryForScrap");
+    } catch {
+      // storage unavailable: nothing to clear
+    }
+  }, []);
 
   const toggleColumn = (key, checked) => {
     setVisibleColumns((prev) => {

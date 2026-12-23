@@ -1,28 +1,76 @@
 import { useEffect, useState } from "react";
-import { Card, Table, Tag, Modal } from "antd";
+import { Card, Table, Tag, Modal, message } from "antd";
 import { Button } from "antd";
 import { ArrowLeftOutlined, FileTextOutlined, InboxOutlined } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
-import { Input, Select, Row, Col } from "antd";
+import { Input, Select, Space } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
 import SourceBadge from "../../components/SourceBadge";
 import { cacheManager } from "../../utils/cacheManager";
 import ExportButton from "../../components/ExportButton";
 import { formatExportDate } from "../../utils/exportUtils";
+import { displayPhone } from "../../utils/phone";
+import api from "../../utils/api";
+import CellText from "../Customer/CellText";
+import { isNotProvided, orNA, NOT_AVAILABLE } from "../../utils/display";
+
+// One line with "..."; the full text shows on hover.
+const textCell = (maxWidth) => (value) => (
+    <CellText text={isNotProvided(value) ? "" : String(value)} maxWidth={maxWidth}>
+        {isNotProvided(value) ? NOT_AVAILABLE : undefined}
+    </CellText>
+);
+
+// Same limit as the server (updatePartRequestRemark).
+const MAX_REMARK_LENGTH = 500;
+
+// Server error text, else a fallback.
+const errorText = (error, fallback) =>
+    error?.response?.data?.message || error?.response?.data?.error || error?.message || fallback;
 
 const { Option } = Select;
 
+// Statuses a part request can be set to — used by both the Status column and
+// the Status filter (backend: utils/partRequestLeads.js).
+const PART_REQUEST_STATUS_OPTIONS = [
+    { value: "Pending", label: "Pending" },
+    { value: "Lead Converted", label: "Lead Converted" },
+    { value: "Lead Lost", label: "Lead Lost" },
+    { value: "Lead Closed", label: "Lead Closed" },
+];
+
+// Retired status still on some older requests: shown (not selectable) until
+// a new status is picked.
+const LEGACY_STATUSES = ["In Progress"];
+
+// Completed / Rejected requests are not wanted: the backend no longer
+// returns them and scripts/removeCompletedRejectedLeads.js deletes them.
+// Also skipped here so none show while an older backend is still running.
+const REMOVED_STATUSES = new Set(["completed", "rejected"]);
+
+// Lead Converted / Lead Closed sink to the bottom of the default list.
+const BOTTOM_STATUSES = new Set(["lead converted", "lead closed"]);
+
+const normalizeStatus = (status) =>
+    (status || "").toString().trim().toLowerCase().replace(/\s+/g, " ");
+
+// A closed request (Lead Closed, or an older Completed one) is final: its
+// status and remark can no longer be changed (the server refuses too).
+const CLOSED_STATUSES = new Set(["lead closed", "completed"]);
+const isClosedRequest = (record) => CLOSED_STATUSES.has(normalizeStatus(record?.status));
+const CLOSED_TITLE = "This request is closed and can no longer be changed";
+
 const PART_REQUEST_EXPORT_COLUMNS = [
     { header: "Date", render: (r) => formatExportDate(r.createdAt), width: 18 },
-    { header: "Customer Name", key: "name", width: 22 },
-    { header: "Phone", key: "phone", width: 18 },
-    { header: "Email", key: "email", width: 28 },
-    { header: "Make", key: "make", width: 16 },
-    { header: "Model", key: "model", width: 16 },
-    { header: "Year", key: "year", width: 10 },
-    { header: "Part Name", key: "partName", width: 25 },
-    { header: "Message", render: (r) => r.message || "-", width: 35 },
-    { header: "Remark", render: (r) => r.remark || "-", width: 35 },
+    { header: "Customer Name", render: (r) => orNA(r.name), width: 22 },
+    { header: "Phone", render: (r) => displayPhone(r.phone, NOT_AVAILABLE), width: 18 },
+    { header: "Email", render: (r) => orNA(r.email), width: 28 },
+    { header: "Make", render: (r) => orNA(r.make), width: 16 },
+    { header: "Model", render: (r) => orNA(r.model), width: 16 },
+    { header: "Year", render: (r) => orNA(r.year), width: 10 },
+    { header: "Part Name", render: (r) => orNA(r.partName), width: 25 },
+    { header: "Message", render: (r) => orNA(r.message), width: 35 },
+    { header: "Remark", render: (r) => orNA(r.remark), width: 35 },
     {
         header: "Source",
         render: (r) => (r.source === "Online" ? "Website" : r.source || "Website"),
@@ -33,26 +81,31 @@ const PART_REQUEST_EXPORT_COLUMNS = [
         render: (r) =>
             r.createdBy && typeof r.createdBy === "object" && r.createdBy.first_name
                 ? `${r.createdBy.first_name} ${r.createdBy.last_name || ""}`.trim()
-                : "-",
+                : NOT_AVAILABLE,
         width: 20,
     },
-    { header: "Status", render: (r) => r.status || "-", width: 16 },
+    { header: "Status", render: (r) => orNA(r.status), width: 16 },
 ];
 
 // "Online"/"Offline" are assigned automatically at creation (organic website
 // submission vs staff-entered) and were never selectable here — preserved
 // from the previous <Select> implementation's commented-out Options.
+// Only the sources in use (backend: utils/requestSources.js). Old records with
+// a retired source still display it and can be re-tagged to one of these.
 const PART_REQUEST_SOURCE_OPTIONS = [
     { value: "Website" },
     { value: "Instagram" },
     { value: "Facebook" },
-    { value: "WhatsApp" },
-    { value: "TikTok" },
-    { value: "eBay" },
-    { value: "Google Business" },
-    { value: "SMS" },
-    { value: "Other" },
 ];
+
+// Filter: "Website" covers both website-form requests (stored "Online") and
+// requests staff tagged "Website".
+const SOURCE_FILTER_MATCHES = {
+    Website: ["Online", "Website"],
+    Offline: ["Offline"],
+    Instagram: ["Instagram"],
+    Facebook: ["Facebook"],
+};
 
 
 const Requests = () => {
@@ -65,11 +118,10 @@ const Requests = () => {
         user?.role?.toLowerCase() === "admin" ||
         user?.role?.toLowerCase() === "manager";
 
-    const [search, setSearch] = useState("");
-    const [searched, setSearched] = useState("");
+    const [search, setSearch] = useState("");               // text in the search box
+    const [appliedSearch, setAppliedSearch] = useState(""); // applied on Enter / Search
     const [status, setStatus] = useState(null);
     const [sourceFilter, setSourceFilter] = useState("");  // added by shiva for Search by source
-    const [filteredRequests, setFilteredRequests] = useState([]);
     const [noResults, setNoResults] = useState(false);
     const [junkCars, setJunkCars] = useState(() => cacheManager.get("junkCars") || []);
 
@@ -87,87 +139,10 @@ const Requests = () => {
         setMessageModalOpen(true);
     };
 
-    // Filter requests based on search and status by shiva
-    const handleSearch = () => {
-
-        // If empty search then show warning
-        if (!search.trim()) {
-            setFilteredRequests([]);
-            setSearched(false);
-
-            return;
-        }
-        // end here
-        
-        // if (filteredRequests.length === 0) {
-        //     message.warning("Item not found")
-        // }
-
-        const searchText = search.trim().toLowerCase();
-
-        // const filtered = requests.filter((item) => {
-        //     return (
-        //         item.name?.toLowerCase().includes(searchText) ||
-        //         item.email?.toLowerCase().includes(searchText) ||
-        //         item.phone?.toLowerCase().includes(searchText) ||
-        //         item.make?.toLowerCase().includes(searchText) ||
-        //         item.model?.toLowerCase().includes(searchText) ||
-        //         item.partName?.toLowerCase().includes(searchText) ||
-        //         String(item.year || "").toLowerCase().includes(searchText)
-        //     );
-        // });
-
-        // Filtered by search bar added by shiva
-
-        const filtered = requests.filter((item) => {
-
-            return [
-                item.createdAt
-                    ? new Date(item.createdAt)
-                        .toLocaleDateString()
-                    : "",
-                item.name,
-                item.make,
-                item.date,
-                item.model,
-                item.year,
-                item.partName,
-                item.email,
-                item.phone,
-                item.remark,
-                item.source,
-                item.status
-            ]
-
-                .some((field) =>
-                    String(field || "")
-                        .toLowerCase()
-                        .includes(searchText)
-                );
-        });
-        // end here
-        setFilteredRequests(filtered);
-        setSearched(true);
-    };
-
-    // Status filter function by shiva
-    const handleStatusChange = (value) => {
-        setStatus(value);
-
-        if (!value) {
-            setFilteredRequests([]);
-            setSearched(false);
-            return;
-        }
-
-        const filtered = requests.filter(
-            (item) => item.status?.toLowerCase() === value.toLowerCase()
-        );
-
-        setFilteredRequests(filtered);
-        setSearched(true);
-    };
-    //end here
+    // Search runs on Enter / Search click; clearing the box clears it.
+    // Source and Status apply as soon as they change. All three combine —
+    // see displayedRequests below.
+    const handleSearch = () => setAppliedSearch(search.trim());
 
     const fetchRequests = async (force = false) => {
         const cached = cacheManager.get("partRequests");
@@ -175,13 +150,14 @@ const Requests = () => {
             if (!cached) setLoading(true);
         }
         try {
-            const res = await fetch(`${import.meta.env.VITE_API_URL}/part-request`);
-            const data = await res.json();
-            const list = data.data || [];
+            // Sent with the staff login (the list is staff only).
+            const res = await api.get("/part-request");
+            const list = res.data?.data || [];
             cacheManager.set("partRequests", list, 120);
             setRequests(list);
         } catch (error) {
             console.error("Error fetching requests:", error);
+            message.error(errorText(error, "Could not load part requests"));
         } finally {
             setLoading(false);
         }
@@ -195,9 +171,8 @@ const Requests = () => {
             return;
         }
         try {
-            const res = await fetch(`${import.meta.env.VITE_API_URL}/junk-car`);
-            const data = await res.json();
-            const list = data.data || [];
+            const res = await api.get("/junk-car");
+            const list = res.data?.data || [];
             cacheManager.set("junkCars", list, 120);
             setJunkCars(list);
         } catch (error) {
@@ -224,17 +199,12 @@ const Requests = () => {
 
     const updateStatus = async (id, status) => {
         try {
-            await fetch(`${import.meta.env.VITE_API_URL}/part-request/${id}`, {
-                method: "PUT",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify({ status }),
-            });
+            await api.put(`/part-request/${id}`, { status });
 
-            fetchRequests();
+            fetchRequests(true);
         } catch (error) {
             console.error("Error updating status:", error);
+            message.error(errorText(error, "Could not update status"));
         }
     };
 
@@ -242,22 +212,14 @@ const Requests = () => {
     const updateSource = async (id, source) => {
         try {
 
-            await fetch(
-                `${import.meta.env.VITE_API_URL}/part-request/${id}/source`,
-                {
-                    method: "PATCH",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({ source }),
-                }
-            );
+            await api.patch(`/part-request/${id}/source`, { source });
 
-            fetchRequests();
+            fetchRequests(true);
 
         } catch (error) {
 
             console.error("Error updating source:", error);
+            message.error(errorText(error, "Could not update source"));
         }
     };
 
@@ -266,18 +228,9 @@ const Requests = () => {
 
         try {
 
-            await fetch(
-                `${import.meta.env.VITE_API_URL}/part-request/${id}/remark`,
-                {
-                    method: "PATCH",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({ remark }),
-                }
-            );
+            await api.patch(`/part-request/${id}/remark`, { remark: (remark ?? "").trim() });
 
-            fetchRequests();
+            fetchRequests(true);
 
         } catch (error) {
 
@@ -285,6 +238,7 @@ const Requests = () => {
                 "Remark update failed:",
                 error
             );
+            message.error(errorText(error, "Could not save remark"));
         }
     };
     // end here
@@ -298,18 +252,23 @@ const Requests = () => {
         {
             title: "Name",
             dataIndex: "name",
+            render: textCell(150),
         },
         {
             title: "Make",
             dataIndex: "make",
+            render: textCell(140),
         },
         {
             title: "Model",
             dataIndex: "model",
+            render: textCell(140),
         },
         {
             title: "Year",
-            dataIndex: "year"
+            dataIndex: "year",
+            // Same as Junk Car Requests: "N/A" when no year was given.
+            render: (v) => orNA(v),
         },
         // {
         //     title: "Vehicle",
@@ -319,14 +278,17 @@ const Requests = () => {
         {
             title: "Part Name",
             dataIndex: "partName",
+            render: textCell(180),
         },
         {
             title: "Email",
             dataIndex: "email",
+            render: textCell(200),
         },
         {
             title: "Phone",
             dataIndex: "phone",
+            render: (v) => displayPhone(v, NOT_AVAILABLE),
         },
         {
             title: "Message",
@@ -360,10 +322,9 @@ const Requests = () => {
                         maxRows: 2,
                     }}
                     placeholder="Add remark..."
-                    disabled={
-                        record.status?.toLowerCase() ===
-                        "completed"
-                    }
+                    maxLength={MAX_REMARK_LENGTH}
+                    disabled={isClosedRequest(record)}
+                    title={isClosedRequest(record) ? CLOSED_TITLE : undefined}
                     style={{
                         fontSize: "12px",
                         resize: "none",
@@ -405,37 +366,78 @@ const Requests = () => {
             title: "Created By",
             render: (_, record) =>
                 record.createdBy
-                    ? `${record.createdBy.first_name} ${record.createdBy.last_name}`
-                    : "—",
+                    ? `${record.createdBy.first_name || ""} ${record.createdBy.last_name || ""}`.trim() || NOT_AVAILABLE
+                    : NOT_AVAILABLE,
         },
         {
             title: "Status",
-            render: (_, record) => (
-                <Select
-                    value={record.status}
-                    onChange={(value) =>
-                        updateStatus(record._id, value)
-                    }
-                    style={{ width: 150 }}
-                    disabled={
-                        record.status?.toLowerCase() === "completed"
-                    }
-                >
-                    <Option value="Pending">Pending</Option>
-                    <Option value="In Progress">In Progress</Option>
-                    <Option value="Completed">Completed</Option>
-                    <Option value="Rejected">Rejected</Option>
-                </Select>
-            ),
+            render: (_, record) => {
+                // A retired status (In Progress) is shown as the current
+                // value but can't be picked again.
+                const options = LEGACY_STATUSES.includes(record.status)
+                    ? [...PART_REQUEST_STATUS_OPTIONS, { value: record.status, label: record.status, disabled: true }]
+                    : PART_REQUEST_STATUS_OPTIONS;
+
+                return (
+                    <Select
+                        value={record.status}
+                        onChange={(value) =>
+                            updateStatus(record._id, value)
+                        }
+                        style={{ width: 160 }}
+                        options={options}
+                        disabled={isClosedRequest(record)}
+                        title={isClosedRequest(record) ? CLOSED_TITLE : undefined}
+                    />
+                );
+            },
         },
     ];
 
-    const displayedRequests = [...(searched ? filteredRequests : requests)].sort((a, b) => {
-        const aCompleted = a.status?.toLowerCase() === "completed";
-        const bCompleted = b.status?.toLowerCase() === "completed";
+    // Search, Source and Status combine (same as Junk Car Requests): a row is
+    // shown only if it matches every filter that is set.
+    // Runs of spaces are collapsed on both sides, so a full name typed with
+    // extra spaces ("John  Smith") still matches.
+    const collapseSpaces = (s) => String(s || "").replace(/\s+/g, " ").toLowerCase();
+    const searchText = collapseSpaces(appliedSearch).trim();
+    const sourceMatches = sourceFilter ? SOURCE_FILTER_MATCHES[sourceFilter] || [sourceFilter] : null;
+    const isFiltering = Boolean(searchText || status || sourceFilter);
 
-        if (aCompleted && !bCompleted) return 1;
-        if (!aCompleted && bCompleted) return -1;
+    // Every request the page shows (Completed / Rejected are left out).
+    const visibleRequests = requests.filter(
+        (item) => !REMOVED_STATUSES.has(normalizeStatus(item.status))
+    );
+
+    const displayedRequests = visibleRequests.filter((item) => {
+        const searchMatch =
+            !searchText ||
+            [
+                item.createdAt ? new Date(item.createdAt).toLocaleDateString() : "",
+                item.name,
+                item.make,
+                item.date,
+                item.model,
+                item.year,
+                item.partName,
+                item.email,
+                item.phone,
+                item.remark,
+                item.source,
+                item.status,
+            ].some((field) => collapseSpaces(field).includes(searchText));
+
+        const statusMatch = !status || normalizeStatus(item.status) === normalizeStatus(status);
+        const sourceMatch = !sourceMatches || sourceMatches.includes(item.source || "Online");
+
+        return searchMatch && statusMatch && sourceMatch;
+    }).sort((a, b) => {
+        // Lead Converted / Lead Closed go to the bottom; newest first within
+        // each group.
+        const aBottom = BOTTOM_STATUSES.has(normalizeStatus(a.status));
+        const bBottom = BOTTOM_STATUSES.has(normalizeStatus(b.status));
+
+        if (aBottom && !bBottom) return 1;
+        if (!aBottom && bBottom) return -1;
 
         return new Date(b.createdAt) - new Date(a.createdAt);
     });
@@ -451,7 +453,7 @@ const Requests = () => {
                 title={
                     <>
                         Part Requests
-                        <span className="request-count-pill">{requests.length}</span>
+                        <span className="request-count-pill">{visibleRequests.length}</span>
                     </>
                 }
                 extra={
@@ -481,94 +483,56 @@ const Requests = () => {
                 }
             >
 
-                {/* Add Search + Filter Here -> by shiva*/}
-
-                <div className="requests-toolbar">
-                <Row gutter={[12, 12]}>
-
-                    <Col xs={24} sm={12} md={8}>
+                {/* Filters — same layout as Junk Car Requests: one wrapping row,
+                    same control sizes. Search, Source and Status combine. */}
+                <div
+                    className="requests-toolbar"
+                    style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "12px",
+                        alignItems: "center",
+                    }}
+                >
+                    <Space size={8}>
                         <Input
-                            placeholder="Search by Name, Email..."
+                            placeholder="Search by Name, Email, Part..."
                             value={search}
-                            onChange={(e) => setSearch(e.target.value)}
+                            allowClear
+                            style={{ width: 240 }}
+                            onChange={(e) => {
+                                setSearch(e.target.value);
+                                if (!e.target.value) setAppliedSearch("");
+                            }}
                             onPressEnter={handleSearch}
-                            size="large"
                         />
-                    </Col>
-
-                    <Col xs={24} sm={12} md={4}>
-                        <Button
-                            type="primary"
-                            icon={<SearchOutlined />}
-                            block
-                            onClick={handleSearch}
-                            blocksize="large"
-                        >
+                        <Button type="primary" icon={<SearchOutlined />} onClick={handleSearch}>
                             Search
                         </Button>
-                    </Col>
+                    </Space>
 
-                    <Col xs={24} sm={12} md={8}>
-                        <Select
-                            placeholder="Filter by status"
-                            value={status}
-                            onChange={handleStatusChange}
-                            allowClear
-                            size="large"
-                            style={{ width: "100%" }}
-                            options={[
-                                { value: "pending", label: "Pending" },
-                                { value: "in progress", label: "In Progress" },
-                                { value: "completed", label: "Completed" },
-                                { value: "rejected", label: "Rejected" }
-                            ]}
-                        />
-                    </Col>
+                    <Select
+                        placeholder="Filter by Source"
+                        style={{ width: 180 }}
+                        allowClear
+                        value={sourceFilter || undefined}
+                        onChange={(value) => setSourceFilter(value || "")}
+                        options={[
+                            { value: "Website", label: "Website" },
+                            { value: "Instagram", label: "Instagram" },
+                            { value: "Facebook", label: "Facebook" },
+                            { value: "Offline", label: "Offline (added in CRM)" },
+                        ]}
+                    />
 
-                    {/* Search dropdopwn for Source */}
-                    <Col xs={24} sm={12} md={6}>
-                        <Select
-                            placeholder="Filter by Source"
-                            value={sourceFilter || undefined}
-                            onChange={(value) => {
-
-                                setSourceFilter(value || "");
-
-                                if (!value) {
-
-                                    setFilteredRequests([]);
-                                    setSearched(false);
-                                    return;
-                                }
-
-                                const filtered = requests.filter(
-                                    (item) =>
-                                        item.source === value
-                                );
-
-                                setFilteredRequests(filtered);
-                                setSearched(true);
-                            }}
-                            allowClear
-                            size="large"
-                            style={{ width: "100%" }}
-                            options={[
-                                { value: "Online", label: "Website" },
-                                { value: "Offline", label: "Offline" },
-                                { value: "Website", label: "Website" },
-                                { value: "Instagram", label: "Instagram" },
-                                { value: "Facebook", label: "Facebook" },
-                                { value: "WhatsApp", label: "WhatsApp" },
-                                { value: "TikTok", label: "TikTok" },
-                                { value: "eBay", label: "eBay" },
-                                { value: "Google Business", label: "Google Business" },
-                                { value: "SMS", label: "SMS" },
-                                { value: "Other", label: "Other" },
-                            ]}
-                        />
-                    </Col>
-                    {/* end here */}
-                </Row>
+                    <Select
+                        placeholder="Filter by Status"
+                        style={{ width: 180 }}
+                        allowClear
+                        value={status || undefined}
+                        onChange={(value) => setStatus(value || null)}
+                        options={PART_REQUEST_STATUS_OPTIONS}
+                    />
                 </div>
 
                 {noResults && (
@@ -606,7 +570,7 @@ const Requests = () => {
                         emptyText: (
                             <div className="requests-empty-state">
                                 <InboxOutlined />
-                                <span>{searched ? "No matching requests found" : "No requests yet"}</span>
+                                <span>{isFiltering ? "No matching requests found" : "No requests yet"}</span>
                             </div>
                         )
                     }}

@@ -20,6 +20,28 @@ import { useNavigate } from "react-router-dom";
 import TitleBox from "../../components/TitleBox";
 import getStatusColor from "../../utils/statusColors";
 import PageContentWrapper from "../../components/PageContentWrapper";
+import CellText from "./CellText";
+import { displayPhone } from "../../utils/phone";
+import ExportButton from "../../components/ExportButton";
+import { formatExportDate } from "../../utils/exportUtils";
+import { orNA, NOT_AVAILABLE } from "../../utils/display";
+import SignaturePreviewImage from "../../components/SignaturePreviewImage";
+
+// Customer List download (Excel / CSV): one row per customer, "N/A" for
+// anything not provided.
+const CUSTOMER_EXPORT_COLUMNS = [
+    { header: "First Name", render: (c) => orNA(c.firstName), width: 18 },
+    { header: "Last Name", render: (c) => orNA(c.lastName), width: 18 },
+    { header: "Mobile", render: (c) => displayPhone(c.mobileNo, NOT_AVAILABLE), width: 18 },
+    { header: "Email", render: (c) => orNA(c.email), width: 30 },
+    { header: "ID Type", render: (c) => orNA(c.idProofType), width: 20 },
+    { header: "ID Number", render: (c) => orNA(c.idProofNumber), width: 20 },
+    { header: "ID Image", render: (c) => (c.idProofImage ? "Yes" : "No"), width: 10 },
+    { header: "Signature", render: (c) => (c.signatureImage || c.signature ? "Yes" : "No"), width: 10 },
+    { header: "Description", render: (c) => orNA(c.description), width: 35 },
+    { header: "Registered On", render: (c) => formatExportDate(c.createdAt), width: 20 },
+];
+const EXPORT_PAGE_SIZE = 500;
 
 const CustomerList = () => {
     const [customers, setCustomers] = useState([]);
@@ -77,7 +99,7 @@ const CustomerList = () => {
         try {
             const page = Number(params.page ?? pagination.page ?? 1);
             const limit = Number(params.limit ?? pagination.limit ?? 10);
-            const search = params.search ?? searchValue ?? "";
+            const search = String(params.search ?? searchValue ?? "").trim();
 
             const res = await customerAPI.getAll({
                 page,
@@ -103,6 +125,22 @@ const CustomerList = () => {
         } finally {
             setLoading(false);
         }
+    };
+
+    // Every customer matching the current search (all pages, not only the
+    // page on screen), for the Excel / CSV download.
+    const loadAllCustomersForExport = async () => {
+        const search = String(searchValue ?? "").trim();
+        const all = [];
+        for (let page = 1; page <= 1000; page += 1) {
+            const res = await customerAPI.getAll({ page, limit: EXPORT_PAGE_SIZE, search });
+            const data = res.data || res;
+            const batch = data.customers || [];
+            all.push(...batch);
+            const total = Number(data.pagination?.total ?? all.length);
+            if (batch.length < EXPORT_PAGE_SIZE || all.length >= total) break;
+        }
+        return all;
     };
 
     const handleSearch = (value) => {
@@ -149,21 +187,34 @@ const CustomerList = () => {
             title: "Name",
             dataIndex: "firstName",
             key: "name",
-            render: (firstName, rec) => `${firstName || ""} ${rec.lastName || ""}`,
+            // Long names stay on one line with "..." (full name in a tooltip).
+            render: (firstName, rec) => (
+                <CellText text={`${firstName || ""} ${rec.lastName || ""}`.trim()} maxWidth={220} />
+            ),
         },
-        { title: "Email", dataIndex: "email", key: "email" },
-        { title: "Mobile", dataIndex: "mobileNo", key: "mobileNo" },
+        {
+            title: "Email",
+            dataIndex: "email",
+            key: "email",
+            render: (e) => <CellText text={e} maxWidth={220} />,
+        },
+        {
+            title: "Mobile",
+            dataIndex: "mobileNo",
+            key: "mobileNo",
+            render: (m) => <CellText text={m ? displayPhone(m) : m} maxWidth={160} />,
+        },
         {
             title: "ID Type",
             dataIndex: "idProofType",
             key: "idProofType",
-            render: (t) => t || "N/A",
+            render: (t) => <CellText text={t} maxWidth={160} />,
         },
         {
             title: "ID Number",
             dataIndex: "idProofNumber",
             key: "idProofNumber",
-            render: (n) => n || "N/A",
+            render: (n) => <CellText text={n} maxWidth={160} />,
         },
         {
             title: "ID Image",
@@ -366,6 +417,7 @@ const CustomerList = () => {
                         <Space.Compact style={{ flex: 1, maxWidth: 600 }} size="middle">
                             <Input
                                 placeholder="Search customers by name, email, or mobile..."
+                                maxLength={100}
                                 value={searchValue}
                                 onChange={(e) => {
                                     setSearchValue(e.target.value);
@@ -387,13 +439,21 @@ const CustomerList = () => {
                             </Button>
                         </Space.Compact>
 
-                        <Button
-                            type="primary"
-                            size="middle"
-                            onClick={() => navigate("/customer/register")}
-                        >
-                            + New Customer
-                        </Button>
+                        <Space>
+                            <ExportButton
+                                getData={loadAllCustomersForExport}
+                                columns={CUSTOMER_EXPORT_COLUMNS}
+                                baseFilename="Customers"
+                                sheetName="Customers"
+                            />
+                            <Button
+                                type="primary"
+                                size="middle"
+                                onClick={() => navigate("/customer/register")}
+                            >
+                                + New Customer
+                            </Button>
+                        </Space>
                     </div>
 
                     <Table
@@ -443,6 +503,7 @@ const CustomerList = () => {
             </Modal>
             <Modal
                 title={"Signature Preview"}
+                destroyOnHidden
                 open={sigModalVisible}
                 footer={null}
                 onCancel={closeSignatureModal}
@@ -451,11 +512,7 @@ const CustomerList = () => {
                 bodyStyle={{ background: "#fff", textAlign: "center" }}
             >
                 {sigModalUrl ? (
-                    <img
-                        src={sigModalUrl}
-                        alt="Signature"
-                        style={{ maxWidth: "100%", maxHeight: "60vh", background: "#fff" }}
-                    />
+                    <SignaturePreviewImage key={sigModalUrl} src={sigModalUrl} />
                 ) : (
                     <div style={{ textAlign: "center" }}>No signature</div>
                 )}

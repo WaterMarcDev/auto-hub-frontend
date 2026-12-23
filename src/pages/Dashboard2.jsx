@@ -13,7 +13,7 @@ import {
 } from "../utils/api";
 import OurProcess from "../components/dashboard/OurProcess";
 import PopularPartsCarousel from "../components/dashboard/PopularPartsCarousel";
-import RtxRecycling from "../components/dashboard/RtxRecycling";
+import AutohubRecycling from "../components/dashboard/AutohubRecycling";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import ComingSoonModal from "../components/ComingSoonModal";
@@ -500,9 +500,9 @@ const Dashboard2 = () => {
             <OurProcess />
           </div>
 
-          {/* RTX Recycling */}
+          {/* Autohub Recycling */}
           <div className="col-xl-4 col-lg-6 col-md-12 mb-4">
-            <RtxRecycling />
+            <AutohubRecycling />
           </div>
           {/* Earning Goal */}
           <div className="col-xl-4 col-lg-12 col-md-12 mb-4">
@@ -512,7 +512,11 @@ const Dashboard2 = () => {
         {/* Car Search Modal - Independent */}
         <Modal
           open={carSearchOpen}
-          onCancel={() => setCarSearchOpen(false)}
+          // Closing starts the next search fresh (no old text / results).
+          onCancel={() => {
+            setCarSearchOpen(false);
+            clearCars();
+          }}
           width="80%"
           footer={null}
           title="Search Car"
@@ -557,7 +561,10 @@ const Dashboard2 = () => {
         {/* Part Search Modal - Independent */}
         <Modal
           open={partSearchOpen}
-          onCancel={() => setPartSearchOpen(false)}
+          onCancel={() => {
+            setPartSearchOpen(false);
+            clearParts();
+          }}
           width="80%"
           footer={null}
           title="Search Part"
@@ -645,7 +652,10 @@ const Dashboard2 = () => {
         {/* Customer Search Modal - Independent */}
         <Modal
           open={customerModalOpen}
-          onCancel={() => setCustomerModalOpen(false)}
+          onCancel={() => {
+            setCustomerModalOpen(false);
+            clearCustomers();
+          }}
           width="80%"
           footer={null}
           title="Search Customer"

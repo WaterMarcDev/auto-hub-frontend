@@ -13,7 +13,6 @@ import {
   Form,
 } from "antd";
 import {
-  DollarOutlined,
   UserOutlined,
   PrinterOutlined,
 } from "@ant-design/icons";
@@ -21,10 +20,40 @@ import ElementHubService from "../../services/elementHubService";
 import { customerAPI } from "../../utils/api";
 import TitleBox from "../../components/TitleBox";
 import PageContentWrapper from "../../components/PageContentWrapper";
+import { useAuth } from "../../hooks/useAuth";
+import { printInvoiceFromApi } from "../../utils/printCheckInInvoice";
+import { weightDecimalsRule, MAX_CRM_WEIGHT_LBS } from "../../utils/weightRules";
+import { noOnlySpacesRule } from "../../utils/descriptionLimit";
+import NumericInput from "../../components/NumericInput";
 
-const VITE_API_URL = import.meta.env.VITE_API_URL;
+// Same limit as the backend (elementHub.controller.js); the note is printed
+// on the sale invoice.
+const MAX_SALE_NOTE_LENGTH = 500;
+
+// Long notes are cut with "..." in the history tables; full text on hover.
+const renderNote = (text) =>
+  text ? (
+    <div
+      title={text}
+      style={{
+        maxWidth: 260,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+      }}
+    >
+      {text}
+    </div>
+  ) : (
+    "-"
+  );
+
 
 const Hub = () => {
+  // Scraper users can view the Element Hub but cannot sell from it.
+  const { user } = useAuth();
+  const canSell = user?.role?.toLowerCase() !== "scraper";
+
   const [items, setItems] = React.useState([]);
   const [loading, setLoading] = React.useState(false);
   const [sellModalOpen, setSellModalOpen] = React.useState(false);
@@ -34,36 +63,23 @@ const Hub = () => {
     React.useState(false);
   const [history, setHistory] = React.useState([]);
   const [historyLoading, setHistoryLoading] = React.useState(false);
-  const [taxAmount, setTaxAmount] = React.useState(0);
+  // Stock coming in: car extractions + Scrap Purchases (and their corrections)
+  const [stockIn, setStockIn] = React.useState([]);
+  const [stockInLoading, setStockInLoading] = React.useState(false);
+  // Element Hub sales carry no sales tax: the total is the sale value.
   const [totalAmount, setTotalAmount] = React.useState(0);
-
-  const TAX_RATE = 0.06625; // 6.625%
 
   const [form] = Form.useForm();
   const [api, contextHolder] = notification.useNotification();
 
-  const handlePrintInvoice = (record) => {
-    const baseURL = VITE_API_URL || "http://192.168.1.4:5000/api";
-    const url = `${baseURL}/element-hub/history/${record._id}/print-invoice?autoPrint=1`;
-
-    // Create a hidden iframe to load and print the invoice
-    const iframe = document.createElement("iframe");
-    iframe.style.display = "none";
-    iframe.src = url;
-    document.body.appendChild(iframe);
-
-    iframe.onload = () => {
-      try {
-        iframe.contentWindow.print();
-      } catch (e) {
-        console.error("Print error:", e);
-      }
-    };
-
-    // Clean up iframe after printing
-    setTimeout(() => {
-      document.body.removeChild(iframe);
-    }, 1000);
+  // Fetches the invoice first (so an error is shown instead of being
+  // printed) and prints it once; see utils/printCheckInInvoice.js.
+  const handlePrintInvoice = async (record) => {
+    try {
+      await printInvoiceFromApi(`/element-hub/history/${record._id}/print-invoice`);
+    } catch (e) {
+      api.error({ message: "Could not print the invoice", description: e.message });
+    }
   };
 
   const fetchItems = React.useCallback(async () => {
@@ -81,7 +97,27 @@ const Hub = () => {
   React.useEffect(() => {
     fetchItems();
     fetchHistory();
+    fetchStockIn();
   }, [fetchItems]);
+
+  const fetchStockIn = async () => {
+    setStockInLoading(true);
+    try {
+      const [adds, adjusts] = await Promise.all([
+        ElementHubService.getHistory({ type: "add" }),
+        ElementHubService.getHistory({ type: "adjust" }),
+      ]);
+      setStockIn(
+        [...adds, ...adjusts].sort(
+          (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
+        )
+      );
+    } catch (e) {
+      api.error({ message: "Error fetching stock history", description: e.message });
+    } finally {
+      setStockInLoading(false);
+    }
+  };
 
   const fetchHistory = async () => {
     setHistoryLoading(true);
@@ -113,45 +149,54 @@ const Hub = () => {
   };
 
   const openSell = (row) => {
+    if (!canSell) return;
     setSelected(row);
     form.resetFields();
-    setTaxAmount(0);
     setTotalAmount(0);
     setSellModalOpen(true);
     // Load initial customers
     fetchCustomers();
   };
 
-  const handleSaleValueChange = (value) => {
-    if (value && value > 0) {
-      const tax = Number((value * TAX_RATE).toFixed(2));
-      const total = Number((value + tax).toFixed(2));
-      setTaxAmount(tax);
-      setTotalAmount(total);
-    } else {
-      setTaxAmount(0);
-      setTotalAmount(0);
-    }
-  };
+  // Total = Amount to Sell x Sale Value per lb (like Scrap Purchase:
+  // Weight x Price/lb), worked out as either box changes.
+  const watchedAmount = Form.useWatch("amount", form);
+  const watchedPrice = Form.useWatch("pricePerLb", form);
+  React.useEffect(() => {
+    const amt = Number(watchedAmount);
+    const price = Number(watchedPrice);
+    setTotalAmount(
+      Number.isFinite(amt) && Number.isFinite(price) && amt > 0 && price > 0
+        ? Math.round((Math.round(amt * 100) * Math.round(price * 100)) / 100) / 100 // in whole cents
+        : 0
+    );
+  }, [watchedAmount, watchedPrice]);
+  // Most that can be sold at once: what is in stock, and never above 15,000 lb.
+  const maxSellable = Math.min(Number(selected?.totalWeight) || 0, MAX_CRM_WEIGHT_LBS);
+
+  // One click = one sale: ignore clicks while a sale request is running.
+  const sellingRef = React.useRef(false);
+  const [selling, setSelling] = React.useState(false);
 
   const doSell = async () => {
-    if (!selected) return;
+    if (!selected || sellingRef.current) return;
+    sellingRef.current = true;
+    setSelling(true);
     try {
       const values = await form.validateFields();
-      const saleValue = values.saleValue;
-      const tax = Number((saleValue * TAX_RATE).toFixed(2));
-      const total = Number((saleValue + tax).toFixed(2));
+      const note = typeof values.note === "string" ? values.note.trim() : values.note;
 
+      // No tax fields are sent: the server records the sale with no tax.
       const payload = {
         elementName: selected.elementName,
         amount: values.amount,
         unit: selected.unit,
-        saleValue: saleValue,
-        taxRate: TAX_RATE,
-        taxAmount: tax,
-        totalAmount: total,
+        // The server works out the total (amount x price per lb); saleValue
+        // is sent too for reference.
+        pricePerLb: values.pricePerLb,
+        saleValue: Math.round((Math.round(Number(values.amount) * 100) * Math.round(Number(values.pricePerLb) * 100)) / 100) / 100,
         paymentMethod: values.paymentMethod,
-        note: values.note,
+        note: note || undefined,
         customerId: values.customerId,
       };
       await ElementHubService.sellElement(payload);
@@ -161,7 +206,6 @@ const Hub = () => {
       });
       setSellModalOpen(false);
       form.resetFields();
-      setTaxAmount(0);
       setTotalAmount(0);
       fetchItems();
       fetchHistory();
@@ -171,6 +215,9 @@ const Hub = () => {
         return;
       }
       api.error({ message: "Error", description: e.message });
+    } finally {
+      sellingRef.current = false;
+      setSelling(false);
     }
   };
 
@@ -225,7 +272,8 @@ const Hub = () => {
         <Button
           type="primary"
           onClick={() => openSell(record)}
-          disabled={record.totalWeight <= 0}
+          disabled={!canSell || record.totalWeight <= 0}
+          title={canSell ? undefined : "Scraper users cannot sell from the Element Hub"}
           size="small"
         >
           Sell
@@ -310,7 +358,7 @@ const Hub = () => {
       dataIndex: "note",
       key: "note",
       minWidth: 150,
-      render: (text) => text || "-",
+      render: renderNote,
     },
     {
       title: "Date",
@@ -339,6 +387,63 @@ const Hub = () => {
           </Button>
         );
       },
+    },
+  ];
+
+  const stockInColumns = [
+    {
+      title: "S. No.",
+      key: "srNo",
+      minWidth: 70,
+      render: (text, record, index) => index + 1,
+    },
+    {
+      title: "Element Name",
+      dataIndex: "elementName",
+      key: "elementName",
+      minWidth: 120,
+      render: (text) => <strong>{text || "N/A"}</strong>,
+    },
+    {
+      title: "Change",
+      dataIndex: "amount",
+      key: "amount",
+      minWidth: 100,
+      render: (val) => (
+        <Tag color={val >= 0 ? "green" : "red"} style={{ fontSize: 13 }}>
+          {val >= 0 ? "+" : ""}
+          {val} lb
+        </Tag>
+      ),
+    },
+    {
+      title: "Source",
+      key: "source",
+      minWidth: 160,
+      render: (_, record) =>
+        record.source === "scrap-purchase" ? (
+          <Tag color="gold">Scrap Purchase</Tag>
+        ) : record.sourceVin ? (
+          <span>
+            <Tag color="blue">Car</Tag> VIN {record.sourceVin}
+          </span>
+        ) : (
+          "-"
+        ),
+    },
+    {
+      title: "Note",
+      dataIndex: "note",
+      key: "note",
+      minWidth: 200,
+      render: renderNote,
+    },
+    {
+      title: "Date",
+      dataIndex: "createdAt",
+      key: "createdAt",
+      minWidth: 150,
+      render: (date) => (date ? new Date(date).toLocaleString() : "N/A"),
     },
   ];
 
@@ -408,6 +513,32 @@ const Hub = () => {
                   />
                 ),
               },
+              {
+                key: "stockIn",
+                label: "Stock In History",
+                children: (
+                  <Table
+                    columns={stockInColumns}
+                    dataSource={stockIn}
+                    tableLayout="auto"
+                    loading={stockInLoading}
+                    rowKey={(record) => record._id}
+                    scroll={{
+                      y: "calc(100vh - 510px)",
+                    }}
+                    pagination={{
+                      showSizeChanger: true,
+                      showQuickJumper: true,
+                      showTotal: (total, range) =>
+                        `${range[0]}-${range[1]} of ${total} items`,
+                    }}
+                    size="small"
+                    bordered
+                    className="dark-table"
+                    sticky
+                  />
+                ),
+              },
             ]}
           />
         </Card>
@@ -429,7 +560,7 @@ const Hub = () => {
             setSellModalOpen(false);
             form.resetFields();
           }}
-          confirmLoading={loading}
+          confirmLoading={loading || selling}
           width={550}
           centered
           styles={{
@@ -492,43 +623,50 @@ const Hub = () => {
                 {
                   type: "number",
                   min: 0.01,
-                  max: selected?.totalWeight,
-                  message: `Amount must be between 0.01 and ${selected?.totalWeight || 0
-                    }`,
+                  max: maxSellable,
+                  message: `Amount must be between 0.01 and ${maxSellable}`,
                 },
+                weightDecimalsRule("Amount to sell"),
               ]}
             >
-              <InputNumber
+              <NumericInput
+                mode="number"
                 min={0.01}
-                max={selected?.totalWeight}
+                max={maxSellable}
+                maxMessage={`Amount can be at most ${maxSellable.toLocaleString("en-US")} lb`}
                 style={{ width: "100%" }}
                 placeholder="Enter amount to sell"
+                errorMessage="Please enter a numeric weight"
               />
             </Form.Item>
 
             <Form.Item
-              label="Sale Value ($)"
-              name="saleValue"
+              label="Sale Value per lb ($)"
+              name="pricePerLb"
+              tooltip="Price per lb. Total = Amount to Sell x Sale Value per lb."
               rules={[
-                { required: true, message: "Please enter sale value" },
+                { required: true, message: "Please enter sale value per lb" },
                 {
                   type: "number",
                   min: 0.01,
-                  message: "Sale value must be greater than 0",
+                  message: "Sale value per lb must be greater than 0",
                 },
               ]}
             >
-              <InputNumber
+              {/* Numbers only, at most 2 decimals. */}
+              <NumericInput
+                mode="number"
                 min={0.01}
-                style={{ width: "100%" }}
                 precision={2}
-                placeholder="Enter sale value"
-                prefix={<DollarOutlined />}
-                onChange={handleSaleValueChange}
+                style={{ width: "100%" }}
+                placeholder="Enter sale value per lb"
+                className="crm-number-box"
+                errorMessage="Please enter a numeric price"
               />
             </Form.Item>
 
-            {taxAmount > 0 && (
+            {/* No sales tax on Element Hub sales: Total = Amount x Sale Value per lb. */}
+            {totalAmount > 0 && (
               <div
                 style={{
                   marginBottom: 16,
@@ -544,36 +682,6 @@ const Hub = () => {
                   style={{
                     display: "flex",
                     justifyContent: "space-between",
-                    marginBottom: 10,
-                    color: "#e0e7ff",
-                    fontSize: "14px",
-                  }}
-                >
-                  <span>Subtotal:</span>
-                  <strong style={{ color: "#fff" }}>
-                    ${form.getFieldValue("saleValue")?.toFixed(2) || "0.00"}
-                  </strong>
-                </div>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    marginBottom: 10,
-                    color: "#e0e7ff",
-                    fontSize: "14px",
-                  }}
-                >
-                  <span>Tax (6.625%):</span>
-                  <strong style={{ color: "#fff" }}>
-                    ${taxAmount.toFixed(2)}
-                  </strong>
-                </div>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    paddingTop: 12,
-                    borderTop: "1px solid rgba(255,255,255,0.2)",
                   }}
                 >
                   <span
@@ -609,9 +717,21 @@ const Hub = () => {
               />
             </Form.Item>
 
-            <Form.Item label="Note (Optional)" name="note">
+            <Form.Item
+              label="Note (Optional)"
+              name="note"
+              rules={[
+                {
+                  max: MAX_SALE_NOTE_LENGTH,
+                  message: `Note can be at most ${MAX_SALE_NOTE_LENGTH} characters`,
+                },
+                noOnlySpacesRule("Note"),
+              ]}
+            >
               <Input.TextArea
                 rows={3}
+                maxLength={MAX_SALE_NOTE_LENGTH}
+                showCount
                 placeholder="Enter any notes about this sale..."
               />
             </Form.Item>

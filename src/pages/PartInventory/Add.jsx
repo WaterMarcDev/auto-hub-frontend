@@ -16,6 +16,7 @@ import TitleBox from "../../components/TitleBox";
 import getStatusColor from "../../utils/statusColors";
 import PageContentWrapper from "../../components/PageContentWrapper";
 import { useNavigate } from "react-router-dom";
+import PickupTypeTag from "../../components/CarIntake/PickupTypeTag";
 
 const PartInventoryAdd = () => {
   const navigate = useNavigate();
@@ -87,6 +88,14 @@ const PartInventoryAdd = () => {
       key: "color",
       width: 120,
       render: (v) => v || "N/A",
+    },
+    {
+      // You Pull and We Pull cars both get asset tags on Add To Inventory.
+      title: "Pickup Type",
+      dataIndex: ["kyc", "pickupType"],
+      key: "pickupType",
+      width: 120,
+      render: (v) => (v ? <PickupTypeTag value={v} /> : "N/A"),
     },
     {
       title: "Status",
@@ -178,25 +187,39 @@ const PartInventoryAdd = () => {
             <Popover
               placement="bottomRight"
               content={
-                <div style={{ maxWidth: 280 }}>
-                  {allColumns.map((col) => {
-                    const key = getColKey(col);
-                    return (
-                      <Checkbox
-                        key={key}
-                        checked={visibleColumns.includes(key)}
-                        onChange={(e) =>
-                          setVisibleColumns((prev) =>
-                            e.target.checked
-                              ? [...prev, key]
-                              : prev.filter((k) => k !== key)
-                          )
-                        }
-                      >
-                        {col.title}
-                      </Checkbox>
-                    );
-                  })}
+                // One column per line (a list), with Select All / Clear,
+                // the same as the Inventory Lists column chooser.
+                <div style={{ maxWidth: 320 }}>
+                  <div style={{ marginBottom: 8, fontWeight: 600 }}>Columns</div>
+                  <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+                    <Button size="small" onClick={() => setVisibleColumns(allColumns.map(getColKey))}>
+                      Select All
+                    </Button>
+                    <Button size="small" onClick={() => setVisibleColumns([])}>
+                      Clear
+                    </Button>
+                  </div>
+                  <div style={{ maxHeight: 300, overflow: "auto" }}>
+                    {allColumns.map((col) => {
+                      const key = getColKey(col);
+                      return (
+                        <div key={key} style={{ marginBottom: 6 }}>
+                          <Checkbox
+                            checked={visibleColumns.includes(key)}
+                            onChange={(e) =>
+                              setVisibleColumns((prev) =>
+                                e.target.checked
+                                  ? [...prev, key]
+                                  : prev.filter((k) => k !== key)
+                              )
+                            }
+                          >
+                            {col.title}
+                          </Checkbox>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               }
             >
@@ -208,7 +231,16 @@ const PartInventoryAdd = () => {
             <Input
               placeholder="Search VIN / Make / Model"
               value={searchValue}
-              onChange={(e) => setSearchValue(e.target.value)}
+              allowClear
+              onChange={(e) => {
+                const value = e.target.value;
+                setSearchValue(value);
+                // Cleared (the "x" or emptied by hand): show the full list
+                // again without having to press Search (QA 076).
+                if (!value.trim() && searchValue.trim()) {
+                  fetchCarIntakes(1, pagination.pageSize, "");
+                }
+              }}
               onPressEnter={() => fetchCarIntakes(1, pagination.pageSize)}
             />
             <Button

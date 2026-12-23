@@ -6,11 +6,9 @@ import {
   Button,
   Space,
   Card,
-  Typography,
   Modal,
   Popover,
   Checkbox,
-  Upload,
   Select,
   Spin,
   Input,
@@ -18,8 +16,6 @@ import {
 import {
   EditOutlined,
   DeleteOutlined,
-  PlusOutlined,
-  UploadOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
 import { carIntakeAPI, uploadAPI } from "../utils/api";
@@ -29,6 +25,9 @@ import getStatusColor from "../utils/statusColors";
 import { useNavigate } from "react-router-dom";
 import TitleBox from "../components/TitleBox";
 import PageContentWrapper from "../components/PageContentWrapper";
+
+// The status filter is hidden: this list only shows Ready to Scrap cars.
+const SHOW_STATUS_FILTER = false;
 
 const ReadyToScrapList = () => {
   const [loading, setLoading] = useState(false);
@@ -45,6 +44,9 @@ const ReadyToScrapList = () => {
   const [scrapCar, setScrapCar] = useState(null);
   const { user } = useAuth();
   const canMoveToScrapped = ["scraper", "admin"].includes(user?.role?.toLowerCase());
+  // Scraper and Staff can't edit a car from this list (Add New Car and
+  // Bulk Upload were already removed here); Admin and Manager still can.
+  const canEditCar = !["scraper", "staff"].includes(user?.role?.toLowerCase());
   // end here
 
   const [searchTerm, setSearchTerm] = useState("");
@@ -53,12 +55,6 @@ const ReadyToScrapList = () => {
   const [docModalVisible, setDocModalVisible] = useState(false);
   const [docModalUrl, setDocModalUrl] = useState(null);
   const [docModalIsPdf, setDocModalIsPdf] = useState(false);
-
-  // Bulk upload state
-  const [bulkUploadModalVisible, setBulkUploadModalVisible] = useState(false);
-  const [bulkUploadFile, setBulkUploadFile] = useState(null);
-  const [bulkUploadLoading, setBulkUploadLoading] = useState(false);
-  const [bulkUploadResult, setBulkUploadResult] = useState(null);
 
   // Ensure modal preview container is above fixed header/sidebar
   const getPreviewContainer = () => {
@@ -336,18 +332,20 @@ const ReadyToScrapList = () => {
           >
             View
           </Button>
-          <Button
-            type={record?.status === "payment-done" ? "default" : "primary"}
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => navigate(`/car-intake/${record._id}`)}
-            title={
-              record?.status === "payment-done"
-                ? "Cannot edit — payment completed"
-                : "Edit"
-            }
-            disabled={record?.status === "payment-done"}
-          />
+          {canEditCar && (
+            <Button
+              type={record?.status === "payment-done" ? "default" : "primary"}
+              size="small"
+              icon={<EditOutlined />}
+              onClick={() => navigate(`/car-intake/${record._id}`)}
+              title={
+                record?.status === "payment-done"
+                  ? "Cannot edit — payment completed"
+                  : "Edit"
+              }
+              disabled={record?.status === "payment-done"}
+            />
+          )}
 
           {canMoveToScrapped && (
             <Button danger size="small" onClick={() => setScrapCar(record)}>
@@ -376,8 +374,9 @@ const ReadyToScrapList = () => {
         ? String(col.dataIndex[0])
         : String(col.dataIndex || "");
 
-  // State: which columns are currently visible (by key)
-  const [visibleColumns, setVisibleColumns] = React.useState(
+  // State: which columns are currently visible (by key). Not remembered:
+  // a page refresh shows every column again.
+  const [visibleColumns, setVisibleColumns] = useState(() =>
     allColumns.map((c) => getColKey(c))
   );
 
@@ -488,60 +487,6 @@ const ReadyToScrapList = () => {
   //   message.info("Delete functionality will be implemented");
   // };
 
-  // Bulk upload handlers
-  const handleBulkUploadOpen = () => {
-    setBulkUploadFile(null);
-    setBulkUploadResult(null);
-    setBulkUploadModalVisible(true);
-  };
-
-  const handleBulkUploadClose = () => {
-    setBulkUploadModalVisible(false);
-    setBulkUploadFile(null);
-    setBulkUploadResult(null);
-  };
-
-  const handleFileChange = (info) => {
-    if (info.fileList.length > 0) {
-      setBulkUploadFile(info.file);
-    } else {
-      setBulkUploadFile(null);
-    }
-  };
-
-  const handleBulkUploadSubmit = async () => {
-    if (!bulkUploadFile) {
-      message.error("Please select an Excel file");
-      return;
-    }
-
-    setBulkUploadLoading(true);
-    try {
-      // Step 1: Upload the file first
-      const uploadResponse = await uploadAPI.uploadImage(bulkUploadFile);
-      const fileUrl = uploadResponse.data.imageUrl;
-
-      // Step 2: Submit bulk upload with file URL
-      const bulkResponse = await carIntakeAPI.bulkUpload(fileUrl);
-      const result = bulkResponse.data;
-
-      setBulkUploadResult(result);
-      message.success(
-        `Bulk upload completed! ${result.summary.successful} successful, ${result.summary.failed} failed, ${result.summary.skipped} skipped`
-      );
-
-      // Refresh the list
-      fetchCarIntakes();
-    } catch (error) {
-      console.error("Bulk upload error:", error);
-      message.error(
-        `Failed to upload: ${error.response?.data?.error || error.message}`
-      );
-    } finally {
-      setBulkUploadLoading(false);
-    }
-  };
-
   useEffect(() => {
     fetchCarIntakes();
   }, [fetchCarIntakes]);
@@ -591,6 +536,8 @@ const ReadyToScrapList = () => {
               </Button>
             </Space.Compact>
 
+            {/* Status filter hidden: this list only has Ready to Scrap cars. */}
+            {SHOW_STATUS_FILTER && (
             <div style={{ minWidth: 260 }}>
               <Select
                 placeholder="Filter by status"
@@ -613,6 +560,7 @@ const ReadyToScrapList = () => {
                 ]}
               />
             </div>
+            )}
 
             <div style={{ display: "flex", gap: 8 }}>
               <Popover
@@ -658,24 +606,8 @@ const ReadyToScrapList = () => {
               >
                 <Button size="middle">Columns</Button>
               </Popover>
-
-              <Button
-                type="primary"
-                icon={<PlusOutlined />}
-                onClick={() => navigate("/car-intake")}
-                size="middle"
-              >
-                Add New Car
-              </Button>
-
-              <Button
-                type="default"
-                icon={<UploadOutlined />}
-                onClick={handleBulkUploadOpen}
-                size="middle"
-              >
-                Bulk Upload
-              </Button>
+              {/* No "Add New Car" / "Bulk Upload" here: cars are added in
+                  Car Intake, and only reach this list from Car Inventory. */}
             </div>
           </div>
 
@@ -729,121 +661,6 @@ const ReadyToScrapList = () => {
               )
             ) : (
               <div>No document to preview</div>
-            )}
-          </Modal>
-
-          {/* Bulk Upload Modal */}
-          <Modal
-            open={bulkUploadModalVisible}
-            title="Bulk Upload Car Intakes"
-            onCancel={handleBulkUploadClose}
-            footer={[
-              <Button key="cancel" onClick={handleBulkUploadClose}>
-                {bulkUploadResult ? "Close" : "Cancel"}
-              </Button>,
-              <Button
-                key="submit"
-                type="primary"
-                loading={bulkUploadLoading}
-                onClick={handleBulkUploadSubmit}
-                disabled={!bulkUploadFile || bulkUploadResult !== null}
-              >
-                Upload
-              </Button>,
-            ]}
-            width={700}
-            centered
-          >
-            <div style={{ marginBottom: 16 }}>
-              <Typography.Title level={5}>Upload Excel File</Typography.Title>
-              <Typography.Text type="secondary">
-                Select an Excel file (.xlsx or .xls) containing car intake data.
-                <br />
-                <strong>Required column:</strong> VIN
-                <br />
-                <strong>Optional columns:</strong> Make, Model, Year, trim,
-                color, Body Class, Engine, Transmission, Drive, Fuel type, Where
-                (Location), Keys, date In
-              </Typography.Text>
-            </div>
-
-            <Upload
-              accept=".xlsx,.xls"
-              maxCount={1}
-              beforeUpload={() => false}
-              onChange={handleFileChange}
-              fileList={bulkUploadFile ? [bulkUploadFile] : []}
-            >
-              <Button icon={<UploadOutlined />} block>
-                Select Excel File
-              </Button>
-            </Upload>
-
-            {bulkUploadResult && (
-              <div style={{ marginTop: 24 }}>
-                <Typography.Title level={5} style={{ color: "#fff" }}>
-                  Upload Results
-                </Typography.Title>
-                <div
-                  style={{
-                    padding: 16,
-                    background: "#1f1f1f",
-                    border: "1px solid #434343",
-                    borderRadius: 8,
-                  }}
-                >
-                  <div style={{ marginBottom: 8, color: "#e0e0e0" }}>
-                    <strong>Total Records:</strong>{" "}
-                    {bulkUploadResult.summary.total}
-                  </div>
-                  <div style={{ marginBottom: 8, color: "#52c41a" }}>
-                    <strong>Successful:</strong>{" "}
-                    {bulkUploadResult.summary.successful}
-                  </div>
-                  <div style={{ marginBottom: 8, color: "#ff4d4f" }}>
-                    <strong>Failed:</strong> {bulkUploadResult.summary.failed}
-                  </div>
-                  <div style={{ color: "#faad14" }}>
-                    <strong>Skipped:</strong> {bulkUploadResult.summary.skipped}
-                  </div>
-
-                  {(bulkUploadResult.results.failed.length > 0 ||
-                    bulkUploadResult.results.skipped.length > 0) && (
-                      <div style={{ marginTop: 16 }}>
-                        <Typography.Text strong style={{ color: "#e0e0e0" }}>
-                          Details:
-                        </Typography.Text>
-                        <div
-                          style={{
-                            maxHeight: 200,
-                            overflow: "auto",
-                            marginTop: 8,
-                            padding: 8,
-                            background: "#141414",
-                            borderRadius: 4,
-                          }}
-                        >
-                          {bulkUploadResult.results.failed.map((item, index) => (
-                            <div
-                              key={`failed-${index}`}
-                              style={{ marginBottom: 4, color: "#ff7875" }}
-                            >
-                              <strong>Row {item.row}:</strong> {item.reason}
-                            </div>
-                          ))}
-                          {bulkUploadResult.results.skipped.map((item, index) => (
-                            <div
-                              key={`skipped-${index}`}
-                              style={{ marginBottom: 4, color: "#ffc53d" }}
-                            >
-                              <strong>Row {item.row}:</strong> {item.reason}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                </div>
-              </div>
             )}
           </Modal>
 

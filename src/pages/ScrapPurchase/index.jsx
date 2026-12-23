@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import {
   Table,
   Button,
@@ -22,11 +22,15 @@ import {
   DeleteOutlined,
   ReloadOutlined,
   UserAddOutlined,
+  FileTextOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import TitleBox from "../../components/TitleBox";
 import PageContentWrapper from "../../components/PageContentWrapper";
+import NumericInput from "../../components/NumericInput";
 import ScrapPurchaseService from "../../services/scrapPurchaseService";
+import { normalizePhone, US_PHONE_REGEX, US_PHONE_MESSAGE, US_PHONE_PLACEHOLDER, US_PHONE_MAX_LENGTH } from "../../utils/phone";
+import { noOnlySpacesRule } from "../../utils/descriptionLimit";
 
 const { Option } = Select;
 
@@ -41,6 +45,106 @@ const MATERIAL_OPTIONS = [
 ];
 
 const MATERIAL_UNITS = "lb";
+
+// Input limits (mirrored in the backend scrapPurchase / scrapPurchaseSeller
+// controllers). Weight and price take at most 2 decimals. Weight is at most
+// 15,000 lb (every weight in the CRM); price per lb has no maximum.
+const MAX_WEIGHT_LBS = 15000;
+const MAX_TOTAL = 10000000;
+const MAX_DECIMALS = 2;
+const MAX_MATERIAL_NAME = 100;
+const MAX_NOTE = 50;
+const MAX_SELLER_NAME = 30;
+const MAX_SELLER_PHONE = 25;
+
+const fmtLimit = (n) => Number(n).toLocaleString("en-US");
+
+// Payment date may be today or earlier, never a future day.
+const isFutureDay = (d) => Boolean(d) && dayjs(d).isAfter(dayjs(), "day");
+
+// Why `text` breaks the limits (too many decimals / above max), or null.
+const numberLimitError = (text, max, label) => {
+  const clean = String(text ?? "").replace(/,/g, "");
+  const frac = clean.includes(".") ? clean.split(".")[1] : "";
+  if (frac.length > MAX_DECIMALS) {
+    return `${label} can have at most ${MAX_DECIMALS} decimal places`;
+  }
+  if (Number(clean) > max) return `${label} cannot be more than ${fmtLimit(max)}`;
+  return null;
+};
+
+const showLimitWarning = (text) =>
+  message.warning({ content: text, key: "scrap-purchase-limit" });
+
+// Key/paste guards for number boxes: block input that would exceed `max` or
+// add a third decimal digit (antd InputNumber only rounds on blur).
+const limitGuards = (max, label) => ({
+  onKeyDown: (e) => {
+    if (e.defaultPrevented || e.key.length > 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!/^[\d.]$/.test(e.key)) return;
+    const el = e.currentTarget;
+    const cur = String(el.value ?? "");
+    const start = el.selectionStart ?? cur.length;
+    const end = el.selectionEnd ?? cur.length;
+    const err = numberLimitError(cur.slice(0, start) + e.key + cur.slice(end), max, label);
+    if (err) {
+      e.preventDefault();
+      showLimitWarning(err);
+    }
+  },
+  onPaste: (e) => {
+    if (e.defaultPrevented) return;
+    const el = e.currentTarget;
+    const cur = String(el.value ?? "");
+    const start = el.selectionStart ?? cur.length;
+    const end = el.selectionEnd ?? cur.length;
+    const pasted = e.clipboardData?.getData("text")?.trim() ?? "";
+    const err = numberLimitError(cur.slice(0, start) + pasted + cur.slice(end), max, label);
+    if (err) {
+      e.preventDefault();
+      showLimitWarning(err);
+    }
+  },
+});
+
+const WEIGHT_GUARDS = limitGuards(MAX_WEIGHT_LBS, "Weight (lb)");
+const PRICE_GUARDS = limitGuards(Infinity, "Price per lb ($)"); // decimals only
+const TOTAL_GUARDS = limitGuards(MAX_TOTAL, "Grand total ($)");
+
+// Single-line text with ellipsis; full text in a tooltip.
+const EllipsisText = ({ text, maxWidth = 220 }) => (
+  <Tooltip title={text}>
+    <span
+      style={{
+        display: "inline-block",
+        maxWidth,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+        verticalAlign: "bottom",
+      }}
+    >
+      {text}
+    </span>
+  </Tooltip>
+);
+
+// Errors use one key: clicking Create / Save again replaces the message
+// instead of stacking a new one each time.
+const ERROR_MSG_KEY = "scrap-purchase-error";
+
+// A record's material lines (older records have only the top-level fields).
+const recordLines = (r) =>
+  Array.isArray(r?.items) && r.items.length
+    ? r.items
+    : [{ materialName: r?.materialName, weightLbs: r?.weightLbs, pricePerLb: r?.pricePerLb }];
+
+// Total weight of all materials of a record (null when none is known).
+const recordTotalWeight = (r) => {
+  const known = recordLines(r).filter((it) => it.weightLbs != null && it.weightLbs !== "");
+  if (!known.length) return null;
+  return Number(known.reduce((acc, it) => acc + Number(it.weightLbs || 0), 0).toFixed(2));
+};
 
 // Calculate a single material line total. Kept at module scope so it is stable
 // (no re-creation per render) and reused for display, validation and payload.
@@ -57,20 +161,6 @@ const isLineOverridden = (item) => {
   return Math.abs(Number(stored) - lineTotalOf(item)) > 0.009;
 };
 
-// US phone validation for the New Seller form. Accepts 10 digits, or 11 digits
-// with a leading country code 1, allowing spaces, dashes, parentheses and a
-// leading "+". Rejects any value containing letters. Mirrors the backend check
-// so the user gets immediate feedback.
-const isValidUsPhone = (value) => {
-  if (value === undefined || value === null) return false;
-  const raw = String(value).trim();
-  if (!raw) return false;
-  if (/[a-zA-Z]/.test(raw)) return false;
-  const cleaned = raw.replace(/[\s\-().+]/g, "");
-  if (!/^\d+$/.test(cleaned)) return false;
-  return /^\d{10}$/.test(cleaned) || /^1\d{10}$/.test(cleaned);
-};
-
 const ScrapPurchase = () => {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
@@ -83,6 +173,7 @@ const ScrapPurchase = () => {
   const [editing, setEditing] = useState(null); // record being edited (null = create)
 
   const [customers, setCustomers] = useState([]);
+  const selectedSupplierId = Form.useWatch("supplier", form);
 
   // "+ New Seller" sub-modal state. Uses its own form so the main Scrap
   // Purchase form values are never disturbed while creating a seller.
@@ -140,15 +231,39 @@ const ScrapPurchase = () => {
 
   // Load sellers from the dedicated Scrap Purchase seller API. Search is
   // server-side and matches by seller name or phone.
+  // The text the supplier list was last loaded for, and the latest request
+  // (an older, slower search must not replace a newer list).
+  const supplierSearchRef = useRef("");
+  const supplierRequestRef = useRef(0);
+  // Every seller seen so far, so the chosen supplier keeps its name even
+  // when it is not in the list currently loaded.
+  const knownSellersRef = useRef({});
+  const rememberSellers = (list) => {
+    (list || []).forEach((s) => {
+      if (s && s._id) knownSellersRef.current[s._id] = s;
+    });
+  };
+
   const fetchCustomers = async (searchText = "") => {
+    const text = String(searchText || "");
+    supplierSearchRef.current = text;
+    const requestId = ++supplierRequestRef.current;
     try {
       const params = {};
-      if (searchText) params.search = searchText;
+      if (text.trim()) params.search = text;
       const data = await ScrapPurchaseService.getSellers(params);
+      if (requestId !== supplierRequestRef.current) return;
+      rememberSellers(data.sellers);
       setCustomers(data.sellers || []);
     } catch (e) {
       console.error("Error fetching suppliers:", e);
     }
+  };
+
+  // After a search, selecting / clearing / closing the supplier box clears
+  // the typed text, so load the full list again for the next time it opens.
+  const resetSupplierSearch = () => {
+    if (supplierSearchRef.current) fetchCustomers();
   };
 
   const openSellerModal = () => {
@@ -176,11 +291,11 @@ const ScrapPurchase = () => {
       .replace(/\s+/g, " ");
     const phone = String(values.phone || "").trim();
     if (!fullName) {
-      message.error("Enter the seller name");
+      message.error({ content: "Enter the seller name", key: ERROR_MSG_KEY });
       return;
     }
-    if (!isValidUsPhone(phone)) {
-      message.error("Please enter a valid US phone number.");
+    if (!US_PHONE_REGEX.test(phone)) {
+      message.error({ content: US_PHONE_MESSAGE, key: ERROR_MSG_KEY });
       return;
     }
 
@@ -199,6 +314,7 @@ const ScrapPurchase = () => {
 
       // Add to the dropdown without a refresh, then auto-select it. Existing
       // Scrap Purchase form values are untouched.
+      rememberSellers([created]);
       setCustomers((prev) =>
         prev.some((c) => c._id === created._id)
           ? prev
@@ -209,12 +325,14 @@ const ScrapPurchase = () => {
       sellerForm.resetFields();
       message.success("Seller created and selected");
     } catch (e) {
-      message.error(
-        e?.response?.data?.message ||
+      message.error({
+        content:
+          e?.response?.data?.message ||
           e?.response?.data?.error ||
           e?.message ||
-          "Failed to create seller"
-      );
+          "Failed to create seller",
+        key: ERROR_MSG_KEY,
+      });
     } finally {
       setSavingSeller(false);
     }
@@ -257,6 +375,8 @@ const ScrapPurchase = () => {
 
   const openEdit = (record) => {
     setEditing(record);
+    // Keep the saved supplier's name even if it is not in the loaded list.
+    if (record.supplier && typeof record.supplier === "object") rememberSellers([record.supplier]);
 
     // Prefer the canonical items[] array; fall back to the legacy top-level
     // fields for records created before items[] was sent.
@@ -376,6 +496,9 @@ const ScrapPurchase = () => {
         Number(w) <= 0
       ) {
         errs.push(`${label}: weight must be a number greater than 0`);
+      } else {
+        const wErr = numberLimitError(w, MAX_WEIGHT_LBS, "weight (lb)");
+        if (wErr) errs.push(`${label}: ${wErr}`);
       }
 
       const p = it.pricePerLb;
@@ -389,6 +512,16 @@ const ScrapPurchase = () => {
         Number(p) < 0
       ) {
         errs.push(`${label}: price per lb must be 0 or greater`);
+      } else {
+        const pErr = numberLimitError(p, Infinity, "price per lb ($)");
+        if (pErr) errs.push(`${label}: ${pErr}`);
+      }
+
+      if (name && name.length > MAX_MATERIAL_NAME) {
+        errs.push(`Row ${idx + 1}: material name can be at most ${MAX_MATERIAL_NAME} characters`);
+      }
+      if (lineTotalOf(it) > MAX_TOTAL) {
+        errs.push(`${label}: line total cannot be more than $${fmtLimit(MAX_TOTAL)}`);
       }
     });
     return errs;
@@ -399,7 +532,7 @@ const ScrapPurchase = () => {
 
     const errs = validateItems();
     if (errs.length) {
-      message.error(errs[0]);
+      message.error({ content: errs[0], key: ERROR_MSG_KEY });
       // Throw a validation-shaped error so callers treat it as a form error.
       throw { errorFields: [{ name: "items", errors: errs }] };
     }
@@ -429,6 +562,11 @@ const ScrapPurchase = () => {
     // when the calculated sum is zero); otherwise persist the exact sum.
     const grandTotal =
       totalOverridden || itemsSum === 0 ? enteredTotal : itemsSum;
+    if (grandTotal > MAX_TOTAL || itemsSum > MAX_TOTAL) {
+      const msg = `Grand total cannot be more than $${fmtLimit(MAX_TOTAL)}`;
+      message.error({ content: msg, key: ERROR_MSG_KEY });
+      throw { errorFields: [{ name: "totalAmount", errors: [msg] }] };
+    }
 
     const first = payloadItems[0];
 
@@ -445,7 +583,7 @@ const ScrapPurchase = () => {
       supplier: values.supplier || undefined,
       paymentMethod: values.paymentMethod || undefined,
       paymentDate: values.paymentDate ? values.paymentDate.toISOString() : undefined,
-      note: values.note || undefined,
+      note: (typeof values.note === "string" ? values.note.trim() : values.note) || undefined,
     };
   };
 
@@ -457,14 +595,26 @@ const ScrapPurchase = () => {
         await ScrapPurchaseService.update(editing._id, payload);
         message.success("Scrap purchase updated");
       } else {
-        await ScrapPurchaseService.create(payload);
-        message.success("Scrap purchase created");
+        const created = await ScrapPurchaseService.create(payload);
+        // Purchased material is added to Element Hub stock by the backend.
+        const posted = created?.elementHubPosted || [];
+        if (created?.elementHubError) {
+          message.warning(`Scrap purchase created, but ${created.elementHubError}`);
+        } else if (posted.length) {
+          message.success(
+            `Scrap purchase created — added to Element Hub: ${posted
+              .map((p) => `${p.elementName} ${p.amount} lb`)
+              .join(", ")}`
+          );
+        } else {
+          message.success("Scrap purchase created");
+        }
       }
       setModalOpen(false);
       fetchRecords(1, pagination.pageSize, search);
     } catch (e) {
       if (e && e.errorFields) return; // form validation error
-      message.error(e.message || "Failed to save scrap purchase");
+      message.error({ content: e.message || "Failed to save scrap purchase", key: ERROR_MSG_KEY });
     } finally {
       setSaving(false);
     }
@@ -527,7 +677,7 @@ const ScrapPurchase = () => {
       key: "billNumber",
       width: 120,
       render: (_, r) =>
-        r.billNumber ? `${r.billPrefix || "SP"}-${String(r.billNumber).padStart(7, "0")}` : "—",
+        r.billNumber ? `${r.billPrefix || "SP"}-${String(r.billNumber).padStart(7, "0")}` : "N/A",
     },
     {
       title: "Material",
@@ -537,7 +687,7 @@ const ScrapPurchase = () => {
         <Space size={4} wrap>
           {recordMaterialNames(r).map((name, i) => (
             <Tag color="blue" key={`${name}-${i}`}>
-              {name}
+              <EllipsisText text={name} maxWidth={160} />
             </Tag>
           ))}
         </Space>
@@ -548,14 +698,50 @@ const ScrapPurchase = () => {
       dataIndex: "weightLbs",
       key: "weightLbs",
       align: "right",
-      render: (v) => (v != null ? Number(v).toLocaleString("en-US") : "—"),
+      // Sum of every material's weight; with several materials each
+      // material's weight shows on hover.
+      render: (_, r) => {
+        const total = recordTotalWeight(r);
+        if (total == null) return "N/A";
+        const lines = recordLines(r);
+        const text = total.toLocaleString("en-US");
+        if (lines.length < 2) return text;
+        return (
+          <Tooltip
+            title={lines.map((it, i) => (
+              <div key={i}>
+                {it.materialName || "Scrap Material"}: {Number(it.weightLbs || 0).toLocaleString("en-US")}
+              </div>
+            ))}
+          >
+            <span style={{ borderBottom: "1px dotted" }}>{text}</span>
+          </Tooltip>
+        );
+      },
     },
     {
       title: "Rate / lb",
       dataIndex: "pricePerLb",
       key: "pricePerLb",
       align: "right",
-      render: (v) => `$${Number(v || 0).toFixed(2)}`,
+      // One rate when all materials share it; otherwise "Varies" with each
+      // material's rate on hover.
+      render: (_, r) => {
+        const lines = recordLines(r);
+        const rates = [...new Set(lines.map((it) => Number(it.pricePerLb || 0).toFixed(2)))];
+        if (rates.length < 2) return `$${rates[0] || "0.00"}`;
+        return (
+          <Tooltip
+            title={lines.map((it, i) => (
+              <div key={i}>
+                {it.materialName || "Scrap Material"}: ${Number(it.pricePerLb || 0).toFixed(2)}
+              </div>
+            ))}
+          >
+            <span style={{ borderBottom: "1px dotted" }}>Varies</span>
+          </Tooltip>
+        );
+      },
     },
     {
       title: "Total",
@@ -571,25 +757,45 @@ const ScrapPurchase = () => {
       key: "supplier",
       render: (_, r) => {
         const s = r.supplier || r.supplierSnapshot;
-        if (!s) return "—";
-        return (
-          s.name ||
-          [s.firstName, s.lastName].filter(Boolean).join(" ") ||
-          "—"
-        );
+        if (!s) return "N/A";
+        const name =
+          s.name || [s.firstName, s.lastName].filter(Boolean).join(" ");
+        return name ? <EllipsisText text={name} /> : "N/A";
       },
     },
     {
       title: "Payment",
       dataIndex: "paymentMethod",
       key: "paymentMethod",
-      render: (v) => v || "—",
+      render: (v) => (v ? <EllipsisText text={v} maxWidth={140} /> : "N/A"),
+    },
+    {
+      // The note shows only on hover (an icon in the row), so a long note
+      // never stretches the table.
+      title: "Note",
+      dataIndex: "note",
+      key: "note",
+      align: "center",
+      width: 80,
+      render: (v) =>
+        v && String(v).trim() ? (
+          <Tooltip
+            title={<span style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{v}</span>}
+            overlayStyle={{ maxWidth: 320 }}
+          >
+            <Tag icon={<FileTextOutlined />} color="blue" style={{ cursor: "pointer", marginInlineEnd: 0 }}>
+              View
+            </Tag>
+          </Tooltip>
+        ) : (
+          "N/A"
+        ),
     },
     {
       title: "Date",
       dataIndex: "paymentDate",
       key: "paymentDate",
-      render: (v) => (v ? dayjs(v).format("MMM DD, YYYY") : "—"),
+      render: (v) => (v ? dayjs(v).format("MMM DD, YYYY") : "N/A"),
     },
     {
       title: "Actions",
@@ -649,7 +855,14 @@ const ScrapPurchase = () => {
             allowClear
             placeholder="Search by material, supplier, or note"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              const value = e.target.value;
+              setSearch(value);
+              // Clearing the box (the allowClear "x" or deleting all text)
+              // reloads the unfiltered list right away. The new value is
+              // passed explicitly because `search` state is not updated yet.
+              if (!value) fetchRecords(1, pagination.pageSize, "");
+            }}
             onPressEnter={() => fetchRecords(1, pagination.pageSize, search)}
             prefix={<SearchOutlined />}
             style={{ width: "100%" }}
@@ -739,7 +952,13 @@ const ScrapPurchase = () => {
               placeholder="Select one or more materials"
               value={selectedMaterials}
               onChange={handleMaterialsChange}
-              optionFilterProp="value"
+              // Leading / trailing spaces in the search are ignored (" Iron"
+              // finds Iron); any letter case.
+              filterOption={(input, option) =>
+                String(option?.value ?? "")
+                  .toLowerCase()
+                  .includes(String(input ?? "").trim().toLowerCase())
+              }
             >
               {materialOptions.map((m) => (
                 <Option key={m} value={m}>
@@ -772,6 +991,7 @@ const ScrapPurchase = () => {
                 >
                   <Input
                     value={it.customName}
+                    maxLength={MAX_MATERIAL_NAME}
                     placeholder="e.g. Brass, Lead, Mixed Scrap"
                     onChange={(e) =>
                       updateItem(index, { customName: e.target.value })
@@ -786,11 +1006,16 @@ const ScrapPurchase = () => {
                   required
                   style={{ flex: 1, minWidth: 150 }}
                 >
-                  <InputNumber
+                  <NumericInput
+                    mode="number"
                     min={0}
+                    max={MAX_WEIGHT_LBS}
+                    maxMessage={`Weight can be at most ${fmtLimit(MAX_WEIGHT_LBS)} lb`}
+                    precision={MAX_DECIMALS}
                     step={0.01}
                     style={{ width: "100%" }}
                     value={it.weightLbs}
+                    {...WEIGHT_GUARDS}
                     onChange={(v) => updateItem(index, { weightLbs: v })}
                   />
                 </Form.Item>
@@ -799,11 +1024,15 @@ const ScrapPurchase = () => {
                   required
                   style={{ flex: 1, minWidth: 150 }}
                 >
-                  <InputNumber
+                  <NumericInput
+                    mode="number"
                     min={0}
+                    precision={MAX_DECIMALS}
                     step={0.01}
+                    errorMessage="Please enter a numeric price"
                     style={{ width: "100%" }}
                     value={it.pricePerLb}
+                    {...PRICE_GUARDS}
                     onChange={(v) => updateItem(index, { pricePerLb: v })}
                   />
                 </Form.Item>
@@ -814,6 +1043,7 @@ const ScrapPurchase = () => {
                 >
                   <InputNumber
                     min={0}
+                    precision={2}
                     step={0.01}
                     style={{ width: "100%" }}
                     value={Number(it.totalAmount || 0)}
@@ -829,11 +1059,23 @@ const ScrapPurchase = () => {
             name="totalAmount"
             label="Grand Total ($)"
             tooltip="Sum of all material line totals. Edit to override the printed total."
-            rules={[{ required: true, message: "Enter grand total" }]}
+            rules={[
+              { required: true, message: "Enter grand total" },
+              {
+                type: "number",
+                max: MAX_TOTAL,
+                message: `Grand total cannot be more than $${fmtLimit(MAX_TOTAL)}`,
+              },
+            ]}
           >
-            <InputNumber
+            <NumericInput
+              mode="number"
               min={0}
+              max={MAX_TOTAL}
+              precision={MAX_DECIMALS}
               step={0.01}
+              errorMessage="Please enter a numeric amount"
+              {...TOTAL_GUARDS}
               style={{ width: "100%" }}
               onChange={(v) => {
                 const entered = Number(v || 0);
@@ -867,10 +1109,20 @@ const ScrapPurchase = () => {
                 placeholder="Search supplier"
                 filterOption={false}
                 onSearch={fetchCustomers}
+                onSelect={resetSupplierSearch}
+                onClear={resetSupplierSearch}
+                onOpenChange={(open) => {
+                  if (!open) resetSupplierSearch();
+                }}
                 loading={false}
               >
-                {customers.map((c) => (
-                  <Option key={c._id} value={c._id}>
+                {(selectedSupplierId &&
+                !customers.some((c) => c._id === selectedSupplierId) &&
+                knownSellersRef.current[selectedSupplierId]
+                  ? [knownSellersRef.current[selectedSupplierId], ...customers]
+                  : customers
+                ).map((c) => (
+                  <Option key={c._id} value={c._id} title={c.name || c.phone || c._id}>
                     {c.name || c.phone || c._id}
                   </Option>
                 ))}
@@ -890,13 +1142,49 @@ const ScrapPurchase = () => {
                 <Option value="Other">Other</Option>
               </Select>
             </Form.Item>
-            <Form.Item name="paymentDate" label="Payment Date" style={{ flex: 1, minWidth: 200 }}>
-              <DatePicker style={{ width: "100%" }} />
+            <Form.Item
+              name="paymentDate"
+              label="Payment Date"
+              style={{ flex: 1, minWidth: 200 }}
+              rules={[
+                {
+                  // Payment date cannot be in the future (also enforced by the
+                  // backend). A legacy record that already has a future date
+                  // can still be edited as long as the date is left unchanged.
+                  validator: (_, value) => {
+                    if (!value || !isFutureDay(value)) return Promise.resolve();
+                    if (
+                      editing?.paymentDate &&
+                      dayjs(editing.paymentDate).isSame(value, "day")
+                    ) {
+                      return Promise.resolve();
+                    }
+                    return Promise.reject(new Error("Payment date cannot be in the future"));
+                  },
+                },
+              ]}
+            >
+              <DatePicker style={{ width: "100%" }} disabledDate={isFutureDay} />
             </Form.Item>
           </Space>
 
-          <Form.Item name="note" label="Note">
-            <Input.TextArea rows={2} placeholder="Optional note for the bill" />
+          <Form.Item
+            name="note"
+            label="Note"
+            rules={[
+              {
+                max: MAX_NOTE,
+                message: `Note can be at most ${MAX_NOTE} characters. Please shorten it.`,
+              },
+              noOnlySpacesRule("Note"),
+            ]}
+          >
+            <Input.TextArea
+              rows={2}
+              maxLength={MAX_NOTE}
+              showCount
+              placeholder="Optional note for the bill"
+            />
           </Form.Item>
         </Form>
       </Modal>
@@ -932,30 +1220,37 @@ const ScrapPurchase = () => {
                     ? Promise.resolve()
                     : Promise.reject(new Error("Enter the seller name")),
               },
+              {
+                max: MAX_SELLER_NAME,
+                message: `Seller name can be at most ${MAX_SELLER_NAME} characters`,
+              },
             ]}
           >
-            <Input placeholder="e.g. Ramesh or Ramesh Kumar" />
+            <Input
+              maxLength={MAX_SELLER_NAME}
+              showCount
+              placeholder="e.g. Ramesh or Ramesh Kumar"
+            />
           </Form.Item>
           <Form.Item
             name="phone"
             label="Phone Number"
+            normalize={normalizePhone}
             rules={[
               {
                 validator: (_, value) => {
                   if (!value || !String(value).trim()) {
                     return Promise.reject(new Error("Enter the phone number"));
                   }
-                  if (!isValidUsPhone(value)) {
-                    return Promise.reject(
-                      new Error("Please enter a valid US phone number.")
-                    );
+                  if (!US_PHONE_REGEX.test(String(value))) {
+                    return Promise.reject(new Error(US_PHONE_MESSAGE));
                   }
                   return Promise.resolve();
                 },
               },
             ]}
           >
-            <Input placeholder="e.g. 201-555-0123" />
+            <Input maxLength={US_PHONE_MAX_LENGTH} placeholder={US_PHONE_PLACEHOLDER} inputMode="tel" />
           </Form.Item>
         </Form>
       </Modal>

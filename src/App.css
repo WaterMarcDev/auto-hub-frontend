@@ -1,0 +1,13 @@
+
+/* Upload messages ("Image uploaded successfully", errors): the theme CSS
+   (public/assets/css/bootstrap-dark.css) puts the close X on the LEFT, on top
+   of the check icon. Put it on the right, like standard Bootstrap, so the
+   tick and the cross never overlap. */
+.alert.alert-dismissible {
+  padding-left: 1rem;
+  padding-right: 3rem;
+}
+.alert.alert-dismissible .btn-close {
+  left: auto;
+  right: 0;
+}

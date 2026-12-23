@@ -13,6 +13,7 @@ import {
 } from "antd";
 import { ArrowLeftOutlined, ArrowRightOutlined } from "@ant-design/icons";
 import { getNegotiationLabel } from "./intakeConstants";
+import { MAX_DESCRIPTION_LENGTH, descriptionRule, noOnlySpacesRule } from "../../utils/descriptionLimit";
 
 const { TextArea } = Input;
 const { Text, Title } = Typography;
@@ -28,7 +29,7 @@ const Payment = ({
   prevStep,
   saveStep,
   nextStep,
-  updateFormData,
+  validationRules,
 }) => {
   // Car Intake vehicle purchase: Final Price IS the actual gross vehicle
   // purchase amount. There is NO tax calculation and NO tax deduction here.
@@ -67,27 +68,18 @@ const Payment = ({
   //   [grossAmount, netAmount]
   // );
   // -----------------------------------------------------------------------
-  const handleInventoryClick = async () => {
-    // Save the payment step via saveStep so the backend receives
-    // the step payload and status. Then move to the next UI step.
-    try {
-      if (typeof saveStep === "function") {
-        // Car Intake vehicle purchase: the payment amount is the actual gross
-        // vehicle purchase amount (Final Price). No tax is applied or deducted.
-        const stepPayload = {
-          ...formData,
-          finalPrice: purchaseAmount, // actual vehicle purchase amount
-          paymentAmount: purchaseAmount, // same amount paid
-          paidAmount: purchaseAmount, // same amount paid
-        };
-        await saveStep(6, stepPayload);
-      }
-    } catch (e) {
-      console.error("Failed to save step 6:", e);
-      // continue to next step even if save failed
-    }
-
+  // "Pay Now": nextStep() first validates Paid To + Final Price (required,
+  // number > 0), then saves step 6 (saveStep sends Final Price as the paid
+  // amount) and only moves on when the save succeeded. The previous version
+  // called saveStep() BEFORE any validation, so a blank / spaces-only Final
+  // Price was saved as a $0 payment and the intake marked "payment-done".
+  // PRESERVED (no longer used) — the pre-validation save:
+  //   const stepPayload = { ...formData, finalPrice: purchaseAmount,
+  //     paymentAmount: purchaseAmount, paidAmount: purchaseAmount };
+  //   await saveStep(6, stepPayload);
+  const handleInventoryClick = () => {
     if (typeof nextStep === "function") nextStep();
+    else if (typeof saveStep === "function") saveStep(6, formData);
   };
 
   return (
@@ -295,21 +287,39 @@ const Payment = ({
                     Final Price (Actual Vehicle Purchase Amount)
                   </Text>
                 }
-                rules={[{ required: true, message: "Final Price is required" }]}
+                rules={
+                  validationRules?.paymentFinalPrice || [
+                    { required: true, message: "Final Price is required" },
+                    {
+                      validator: (_, v) =>
+                        v === undefined || v === null || v === "" || Number(v) > 0
+                          ? Promise.resolve()
+                          : Promise.reject(
+                              new Error("Final Price must be a number greater than 0")
+                            ),
+                    },
+                  ]
+                }
                 extra={
                   <Text style={{ color: "#9ca3af", fontSize: "12px" }}>
-                    This is the actual gross vehicle purchase amount paid to the
-                    seller. No tax is deducted.
+                    The Final Price set in the Car Price step: the actual gross
+                    vehicle purchase amount paid to the seller. No tax is
+                    deducted. To change it, go back to the Car Price step.
                   </Text>
                 }
               >
+                {/* Disabled: the amount paid is always the Final Price agreed
+                    in the Car Price step (typing here used to overwrite it).
+                    The value is still checked and sent on Pay Now. */}
                 <InputNumber
-                  placeholder="Vehicle Purchase Amount"
+                  disabled
+                  placeholder="Set in the Car Price step"
                   style={{
                     width: "100%",
                     backgroundColor: "#4b5563",
                     borderColor: "#6b7280",
-                    color: "white",
+                    color: "#d1d5db",
+                    cursor: "not-allowed",
                   }}
                   min={0}
                   step={0.01}
@@ -317,12 +327,6 @@ const Payment = ({
                     `$ ${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
                   }
                   parser={(value) => value.replace(/\$\s?|(,*)/g, "")}
-                  onChange={(val) => {
-                    // Keep parent formData in sync so derived values update
-                    if (typeof updateFormData === "function") {
-                      updateFormData({ finalPrice: val });
-                    }
-                  }}
                 />
               </Form.Item>
 
@@ -424,11 +428,11 @@ const Payment = ({
 
           <Row>
             <Col span={24}>
-              <Form.Item
+              <Form.Item rules={[descriptionRule, noOnlySpacesRule()]}
                 name="paymentDescription"
                 label={<Text style={{ color: "white" }}>Description</Text>}
               >
-                <TextArea
+                <TextArea maxLength={MAX_DESCRIPTION_LENGTH} showCount
                   rows={4}
                   placeholder="Enter payment description"
                   style={{

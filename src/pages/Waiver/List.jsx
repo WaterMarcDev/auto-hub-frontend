@@ -18,6 +18,10 @@ import TitleBox from "../../components/TitleBox";
 import PageContentWrapper from "../../components/PageContentWrapper";
 import { getCustomerTypeLabel } from "./customerTypeOptions";
 import { cacheManager } from "../../utils/cacheManager";
+import CellText from "../Customer/CellText";
+import { displayPhone } from "../../utils/phone";
+import { SHOW_EXTRA_WAIVER_FIELDS, WAIVER_DATE_FORMAT } from "./CustomerInfoStep";
+import SignaturePreviewImage from "../../components/SignaturePreviewImage";
 
 const { RangePicker } = DatePicker;
 
@@ -84,8 +88,13 @@ const WaiverList = () => {
     async (opts = {}) => {
       const page = opts.page || pagination.current;
       const limit = opts.limit || pagination.pageSize;
-      const search = opts.search ?? filters.search ?? "";
-      const cacheKey = `waivers:customers:${page}:${limit}:${search}:${filters.startDate || ""}:${filters.endDate || ""}`;
+      // Spaces around the search text are ignored (the server also trims).
+      const search = String(opts.search ?? filters.search ?? "").trim();
+      // Callers may override the date filters explicitly (Reset passes null),
+      // because the `filters` state captured here can be one render behind.
+      const startDate = "startDate" in opts ? opts.startDate : filters.startDate;
+      const endDate = "endDate" in opts ? opts.endDate : filters.endDate;
+      const cacheKey = `waivers:customers:${page}:${limit}:${search}:${startDate || ""}:${endDate || ""}`;
 
       const cached = cacheManager.get(cacheKey);
       if (cached && !opts.force) {
@@ -105,8 +114,8 @@ const WaiverList = () => {
           search,
         };
 
-        if (filters.startDate) params.startDate = filters.startDate;
-        if (filters.endDate) params.endDate = filters.endDate;
+        if (startDate) params.startDate = startDate;
+        if (endDate) params.endDate = endDate;
 
         const res = await customerAPI.getAll(params);
         const data = res.data || res;
@@ -165,10 +174,17 @@ const WaiverList = () => {
   const handleReset = () => {
     setFilters({ search: "", startDate: null, endDate: null });
     setPagination((prev) => ({ ...prev, current: 1 }));
-    setTimeout(
-      () => fetchCustomers({ page: 1, limit: pagination.pageSize }),
-      100
-    );
+    // Fetch with the cleared values passed explicitly. The previous version
+    // called fetchCustomers from a timeout, but that closure still held the
+    // old search text, so the first Reset reloaded the filtered list and only
+    // a second click showed the full list.
+    fetchCustomers({
+      page: 1,
+      limit: pagination.pageSize,
+      search: "",
+      startDate: null,
+      endDate: null,
+    });
   };
 
   const handleTableChange = (newPagination) => {
@@ -207,67 +223,86 @@ const WaiverList = () => {
         );
       },
     },
+    // Columns follow the Fill Waiver Form: Full Name, Phone Number, Date,
+    // ID Proof Type, ID Number, Signature. Email and ID Proof Image are hidden
+    // like on the form (SHOW_EXTRA_WAIVER_FIELDS).
     {
-      title: "Name",
+      title: "Full Name",
       dataIndex: "firstName",
       key: "name",
       minWidth: 160,
       render: (fn, rec) => (
+        // Long names stay on one line with "..." (full name in a tooltip).
         <Button
           type="link"
           size="small"
           onClick={() => navigate(`/waivers/${rec._id}`)}
         >
-          {`${fn || ""} ${rec.lastName || ""}`.trim() || "N/A"}
+          <CellText text={`${fn || ""} ${rec.lastName || ""}`.trim()} maxWidth={220} />
         </Button>
       ),
     },
+    ...(SHOW_EXTRA_WAIVER_FIELDS
+      ? [
+          {
+            title: "Email",
+            dataIndex: "email",
+            key: "email",
+            minWidth: 140,
+            render: (e) => <CellText text={e} maxWidth={220} />,
+          },
+        ]
+      : []),
     {
-      title: "Email",
-      dataIndex: "email",
-      key: "email",
-      minWidth: 140,
-      render: (e) => e || "N/A",
-    },
-    {
-      title: "Mobile",
+      title: "Phone Number",
       dataIndex: "mobileNo",
       key: "mobileNo",
       minWidth: 120,
-      render: (m) => m || "N/A",
+      render: (m) => <CellText text={m ? displayPhone(m) : m} maxWidth={160} />,
     },
     {
-      title: "ID Type",
+      title: "Date",
+      dataIndex: "waiverDate",
+      key: "waiverDate",
+      width: 110,
+      render: (d) => (d ? dayjs(d).format(WAIVER_DATE_FORMAT) : "N/A"),
+    },
+    {
+      title: "ID Proof Type",
       dataIndex: "idProofType",
       key: "idProofType",
       width: 150,
-      render: (t) => t || "N/A",
+      render: (t) => <CellText text={t} maxWidth={140} />,
     },
     {
       title: "ID Number",
       dataIndex: "idProofNumber",
       key: "idProofNumber",
       width: 150,
-      render: (n) => n || "N/A",
+      render: (n) => <CellText text={n} maxWidth={140} />,
     },
-    {
-      title: "ID Image",
-      key: "idImage",
-      minWidth: 100,
-      render: (text, rec) => {
-        const idProof =
-          rec.idProofImage ||
-          rec.documents?.idProofImage ||
-          rec.kyc?.documents?.idProofImage;
-        return idProof ? (
-          <Button size="small" onClick={() => openDocModal(idProof)}>
-            Preview
-          </Button>
-        ) : (
-          <span>N/A</span>
-        );
-      },
-    },
+    ...(SHOW_EXTRA_WAIVER_FIELDS
+      ? [
+          {
+            title: "ID Proof Image",
+            key: "idImage",
+            minWidth: 100,
+            render: (text, rec) => {
+              const idProof =
+                rec.idProofImage ||
+                rec.documents?.idProofImage ||
+                rec.kyc?.documents?.idProofImage;
+              return idProof ? (
+                <Button size="small" onClick={() => openDocModal(idProof)}>
+                  Preview
+                </Button>
+              ) : (
+                <span>N/A</span>
+              );
+            },
+          },
+        ]
+      : []),
     {
       title: "Signature",
       key: "signature",
@@ -289,7 +324,7 @@ const WaiverList = () => {
       dataIndex: "createdAt",
       key: "createdAt",
       width: 120,
-      render: (date) => (date ? dayjs(date).format("MMM DD, YYYY") : "-"),
+      render: (date) => (date ? dayjs(date).format("MMM DD, YYYY") : "N/A"),
     },
     {
       title: "Action",
@@ -344,7 +379,12 @@ const WaiverList = () => {
             }}
           >
             <Input
-              placeholder="Search by name, email, or mobile"
+              placeholder={
+                SHOW_EXTRA_WAIVER_FIELDS
+                  ? "Search by name, email, or phone number"
+                  : "Search by name or phone number"
+              }
+              maxLength={100}
               value={filters.search}
               onChange={(e) =>
                 setFilters((p) => ({ ...p, search: e.target.value }))
@@ -414,6 +454,7 @@ const WaiverList = () => {
 
       <Modal
         title={"Signature Preview"}
+        destroyOnHidden
         open={sigModalVisible}
         footer={null}
         onCancel={closeSignatureModal}
@@ -422,11 +463,7 @@ const WaiverList = () => {
         bodyStyle={{ background: "#fff", textAlign: "center" }}
       >
         {sigModalUrl ? (
-          <img
-            src={sigModalUrl}
-            alt="Signature"
-            style={{ maxWidth: "100%", maxHeight: "60vh", background: "#fff" }}
-          />
+          <SignaturePreviewImage key={sigModalUrl} src={sigModalUrl} />
         ) : (
           <div style={{ textAlign: "center" }}>No signature</div>
         )}

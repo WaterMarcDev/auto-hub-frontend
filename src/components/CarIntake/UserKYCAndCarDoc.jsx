@@ -9,7 +9,6 @@ import {
   Card,
   DatePicker,
   Select,
-  Tabs,
   List,
   Avatar,
   Descriptions,
@@ -29,11 +28,41 @@ import {
   EyeOutlined,
 } from "@ant-design/icons";
 import CameraUpload from "../CameraUpload";
-import { getNegotiationLabel } from "./intakeConstants";
+import dayjs from "dayjs";
+import { getNegotiationLabel, sellingDateRule } from "./intakeConstants";
+import "../../styles/CarIntake.css";
+import { MAX_DESCRIPTION_LENGTH, descriptionRule, noOnlySpacesRule } from "../../utils/descriptionLimit";
+
+// Every card on this step looks the same: same colours, border, header and
+// title size; cards side by side are the same height.
+const STEP_CARD_STYLE = { backgroundColor: "#374151", borderColor: "#6b7280", height: "100%" };
+const STEP_CARD_HEAD_STYLE = { backgroundColor: "#374151", borderBottom: "1px solid #6b7280" };
+const cardTitle = (text) => (
+  <Title level={4} style={{ color: "white", margin: 0 }}>
+    {text}
+  </Title>
+);
 
 const { TextArea } = Input;
 const { Text, Title } = Typography;
 const { Option } = Select;
+
+// Pull type (You Pull / We Pull) is now chosen in Step 1 (Car Details).
+const SHOW_PICKUP_TYPE_IN_KYC = false;
+
+// True when nothing has been drawn on the canvas (every pixel transparent;
+// the white background is CSS only). Same check as components/SignatureCanvas.
+const isCanvasBlank = (canvas) => {
+  try {
+    const { data } = canvas
+      .getContext("2d")
+      .getImageData(0, 0, canvas.width, canvas.height);
+    for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) return false;
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 const UserKYCAndCarDoc = ({
   formData = {},
@@ -54,6 +83,7 @@ const UserKYCAndCarDoc = ({
   const [sigModalVisible, setSigModalVisible] = useState(false);
   const [sigModalUrl, setSigModalUrl] = useState(null);
   const canvasRef = useRef(null);
+  const hasInk = useRef(false); // something was drawn since the last clear
   const drawing = useRef(false);
   const lastPos = useRef({ x: 0, y: 0 });
 
@@ -191,6 +221,7 @@ const UserKYCAndCarDoc = ({
     ctx.moveTo(lastPos.current.x, lastPos.current.y);
     ctx.lineTo(pos.x, pos.y);
     ctx.stroke();
+    hasInk.current = true;
     lastPos.current = pos;
   };
 
@@ -211,6 +242,7 @@ const UserKYCAndCarDoc = ({
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    hasInk.current = false;
     setSignaturePreview(null);
     updateFormData({ sellerSignature: null });
     if (form && form.setFieldsValue)
@@ -247,6 +279,13 @@ const UserKYCAndCarDoc = ({
   const saveSignature = async () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+
+    // Never save an empty signature (Save on a blank pad used to upload a
+    // blank image and show it as the "Saved Signature").
+    if (!hasInk.current || isCanvasBlank(canvas)) {
+      message.error("Please draw the seller's signature before saving");
+      return;
+    }
 
     // Convert canvas to blob
     const blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
@@ -304,16 +343,22 @@ const UserKYCAndCarDoc = ({
     }
   };
 
-  const doSearch = async (q) => {
-    // Search customers endpoint for type 'seller' to find seller records
-    if (!q || q.length < 2) return;
+  const doSearch = async (rawQuery) => {
+    // Search all customers. The waiver form is buyer-only now, so new
+    // customers are no longer saved as type "seller"; filtering by seller
+    // would hide every new customer from car intake.
+    // Leading / trailing spaces (e.g. pasted numbers) are ignored.
+    const q = String(rawQuery ?? "").trim();
+    if (q.length < 2) {
+      if (String(rawQuery ?? "").length) message.info("Type at least 2 characters to search");
+      return;
+    }
     setSearchLoading(true);
     try {
       const api = await import("../../utils/api");
       // customer API returns { customers, pagination }
       const res = await api.customerAPI.getAll({
         search: q,
-        type: "seller",
         limit: 10,
       });
       const customers = (res && res.data && res.data.customers) || [];
@@ -482,6 +527,7 @@ const UserKYCAndCarDoc = ({
             multiple={false}
             showPreview={true}
             autoUpload={true}
+            adjustBeforeUpload
             className="document-upload"
           />
         )}
@@ -673,8 +719,8 @@ const UserKYCAndCarDoc = ({
         </Card>
       ) : (
         <>
-          <Row gutter={12}>
-            <Col span={18}>
+          <Row gutter={[12, 8]}>
+            <Col xs={24} sm={18}>
               <Input
                 placeholder="Search by mobile number or email (min 2 chars)"
                 value={searchQuery}
@@ -682,11 +728,12 @@ const UserKYCAndCarDoc = ({
                 onPressEnter={(e) => doSearch(e.target.value)}
               />
             </Col>
-            <Col span={6}>
+            <Col xs={24} sm={6}>
               <Button
                 onClick={() => doSearch(searchQuery)}
                 loading={searchLoading}
                 type="primary"
+                block
               >
                 Search
               </Button>
@@ -739,8 +786,11 @@ const UserKYCAndCarDoc = ({
             <Input value={formData.sellerId} readOnly />
           </Form.Item>
         </div>
+        {/* Two columns on wide screens, one on narrow ones (tablets in
+            portrait). Date of Selling sits next to the Title Certificate
+            so no row is left half empty (Pick Up Type is hidden here). */}
         <Row gutter={24}>
-          <Col span={12}>
+          <Col xs={24} md={12}>
             {renderDocumentUploadField(
               "dlDocument",
               "Upload DL - DMV",
@@ -748,7 +798,7 @@ const UserKYCAndCarDoc = ({
               false
             )}
           </Col>
-          <Col span={12}>
+          <Col xs={24} md={12}>
             {renderDocumentUploadField(
               "physicalPaper",
               "Upload Physical Paper",
@@ -759,7 +809,7 @@ const UserKYCAndCarDoc = ({
         </Row>
 
         <Row gutter={24}>
-          <Col span={12}>
+          <Col xs={24} md={12}>
             {renderDocumentUploadField(
               "titleCertificate",
               "Upload Title Certificate",
@@ -768,26 +818,31 @@ const UserKYCAndCarDoc = ({
               false
             )}
           </Col>
-        </Row>
-
-        <Row gutter={24}>
-          <Col span={12}>
+          <Col xs={24} md={12}>
             <Form.Item
               name="sellingDate"
               label={<Text style={{ color: "white" }}>Date of Selling</Text>}
               rules={[
                 { required: true, message: "Date of Selling is required" },
+                sellingDateRule,
               ]}
             >
               <DatePicker
                 value={formData.sellingDate}
                 onChange={(d) => updateFormData({ sellingDate: d })}
                 placeholder="Select date"
+                // Today or earlier only (QA 078).
+                disabledDate={(d) => !!d && d.isAfter(dayjs(), "day")}
+                className="intake-date-picker"
                 style={{ width: "100%" }}
               />
             </Form.Item>
           </Col>
-          <Col span={12}>
+        </Row>
+
+        <Row gutter={24}>
+          {SHOW_PICKUP_TYPE_IN_KYC && (
+          <Col xs={24} md={12}>
             <Form.Item
               name="pickUpType"
               label={<Text style={{ color: "white" }}>Pick Up Type</Text>}
@@ -807,15 +862,16 @@ const UserKYCAndCarDoc = ({
               </Select>
             </Form.Item>
           </Col>
+          )}
         </Row>
 
         <Row>
           <Col span={24}>
-            <Form.Item
+            <Form.Item rules={[descriptionRule, noOnlySpacesRule()]}
               name="kycDescription"
               label={<Text style={{ color: "white" }}>Description</Text>}
             >
-              <TextArea
+              <TextArea maxLength={MAX_DESCRIPTION_LENGTH} showCount
                 rows={3}
                 value={formData.kycDescription}
                 onChange={(e) =>
@@ -834,27 +890,18 @@ const UserKYCAndCarDoc = ({
   return (
     <div>
       <Card
-        style={{
-          backgroundColor: "#374151",
-          borderColor: "#6b7280",
-          marginBottom: 24,
-        }}
+        title={cardTitle("Search Seller")}
+        style={{ ...STEP_CARD_STYLE, marginBottom: 24 }}
+        headStyle={STEP_CARD_HEAD_STYLE}
       >
-        <Tabs defaultActiveKey="search" type="card">
-          <Tabs.TabPane tab="Search Seller" key="search">
-            {renderSearchTab()}
-          </Tabs.TabPane>
-        </Tabs>
+        {renderSearchTab()}
       </Card>
 
       {/* Signature pad - visible for both tabs (select seller / create seller) */}
       <Card
-        title={<Text style={{ color: "white" }}>Seller Signature</Text>}
-        style={{
-          backgroundColor: "#374151",
-          borderColor: "#6b7280",
-          marginBottom: 24,
-        }}
+        title={cardTitle("Seller Signature")}
+        style={{ ...STEP_CARD_STYLE, marginBottom: 24 }}
+        headStyle={STEP_CARD_HEAD_STYLE}
       >
         <div>
           {/* Disclaimer */}
@@ -872,8 +919,8 @@ const UserKYCAndCarDoc = ({
             >
               <strong>Declaration:</strong> I certify I own the vehicle as
               described above. I warrant I have the right to sell it, and it is
-              free of liens. I sell all my rights in this vehicle to RTX
-              Recycling LLC. I release RTX Recycling LLC from any liability
+              free of liens. I sell all my rights in this vehicle to Autohub
+              Recycling LLC. I release Autohub Recycling LLC from any liability
               related to this vehicle. This agreement supersedes all prior
               agreements. This agreement is governed by the laws of the State of
               New Jersey.
@@ -988,19 +1035,12 @@ const UserKYCAndCarDoc = ({
         </div>
       </Card>
 
-      <Row gutter={24}>
-        <Col span={12}>
+      <Row gutter={[24, 24]}>
+        <Col xs={24} md={12}>
           <Card
-            title={
-              <Title level={4} style={{ color: "white", margin: 0 }}>
-                Car Details
-              </Title>
-            }
-            style={{ backgroundColor: "#374151", borderColor: "#6b7280" }}
-            headStyle={{
-              backgroundColor: "#374151",
-              borderBottom: "1px solid #6b7280",
-            }}
+            title={cardTitle("Car Details")}
+            style={STEP_CARD_STYLE}
+            headStyle={STEP_CARD_HEAD_STYLE}
           >
             <Form.Item label={<Text style={{ color: "white" }}>VIN No</Text>}>
               <Input
@@ -1065,18 +1105,11 @@ const UserKYCAndCarDoc = ({
           </Card>
         </Col>
 
-        <Col span={12}>
+        <Col xs={24} md={12}>
           <Card
-            title={
-              <Title level={4} style={{ color: "white", margin: 0 }}>
-                Price Details
-              </Title>
-            }
-            style={{ backgroundColor: "#374151", borderColor: "#6b7280" }}
-            headStyle={{
-              backgroundColor: "#374151",
-              borderBottom: "1px solid #6b7280",
-            }}
+            title={cardTitle("Price Details")}
+            style={STEP_CARD_STYLE}
+            headStyle={STEP_CARD_HEAD_STYLE}
           >
             <Form.Item
               label={<Text style={{ color: "white" }}>Actual Price</Text>}
