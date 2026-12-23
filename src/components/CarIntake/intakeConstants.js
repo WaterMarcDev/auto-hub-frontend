@@ -61,8 +61,12 @@ export const carTextRules = (name) => {
     {
       validator: (_, value) => {
         const text = value === undefined || value === null ? "" : String(value).trim();
+        // Only spaces: a required field already shows "is required" (one
+        // message per field); an optional one says it can't be only spaces.
         if (!text && typeof value === "string" && value.length > 0)
-          return Promise.reject(new Error(`${label} cannot be only spaces`));
+          return required
+            ? Promise.resolve()
+            : Promise.reject(new Error(`${label} cannot be only spaces`));
         if (!text) return Promise.resolve();
         if (min && text.length < min)
           return Promise.reject(new Error(`${label} must be at least ${min} characters`));

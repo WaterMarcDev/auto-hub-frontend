@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import {
   Table,
   Button,
@@ -173,6 +173,7 @@ const ScrapPurchase = () => {
   const [editing, setEditing] = useState(null); // record being edited (null = create)
 
   const [customers, setCustomers] = useState([]);
+  const selectedSupplierId = Form.useWatch("supplier", form);
 
   // "+ New Seller" sub-modal state. Uses its own form so the main Scrap
   // Purchase form values are never disturbed while creating a seller.
@@ -230,15 +231,39 @@ const ScrapPurchase = () => {
 
   // Load sellers from the dedicated Scrap Purchase seller API. Search is
   // server-side and matches by seller name or phone.
+  // The text the supplier list was last loaded for, and the latest request
+  // (an older, slower search must not replace a newer list).
+  const supplierSearchRef = useRef("");
+  const supplierRequestRef = useRef(0);
+  // Every seller seen so far, so the chosen supplier keeps its name even
+  // when it is not in the list currently loaded.
+  const knownSellersRef = useRef({});
+  const rememberSellers = (list) => {
+    (list || []).forEach((s) => {
+      if (s && s._id) knownSellersRef.current[s._id] = s;
+    });
+  };
+
   const fetchCustomers = async (searchText = "") => {
+    const text = String(searchText || "");
+    supplierSearchRef.current = text;
+    const requestId = ++supplierRequestRef.current;
     try {
       const params = {};
-      if (searchText) params.search = searchText;
+      if (text.trim()) params.search = text;
       const data = await ScrapPurchaseService.getSellers(params);
+      if (requestId !== supplierRequestRef.current) return;
+      rememberSellers(data.sellers);
       setCustomers(data.sellers || []);
     } catch (e) {
       console.error("Error fetching suppliers:", e);
     }
+  };
+
+  // After a search, selecting / clearing / closing the supplier box clears
+  // the typed text, so load the full list again for the next time it opens.
+  const resetSupplierSearch = () => {
+    if (supplierSearchRef.current) fetchCustomers();
   };
 
   const openSellerModal = () => {
@@ -289,6 +314,7 @@ const ScrapPurchase = () => {
 
       // Add to the dropdown without a refresh, then auto-select it. Existing
       // Scrap Purchase form values are untouched.
+      rememberSellers([created]);
       setCustomers((prev) =>
         prev.some((c) => c._id === created._id)
           ? prev
@@ -349,6 +375,8 @@ const ScrapPurchase = () => {
 
   const openEdit = (record) => {
     setEditing(record);
+    // Keep the saved supplier's name even if it is not in the loaded list.
+    if (record.supplier && typeof record.supplier === "object") rememberSellers([record.supplier]);
 
     // Prefer the canonical items[] array; fall back to the legacy top-level
     // fields for records created before items[] was sent.
@@ -1081,9 +1109,19 @@ const ScrapPurchase = () => {
                 placeholder="Search supplier"
                 filterOption={false}
                 onSearch={fetchCustomers}
+                onSelect={resetSupplierSearch}
+                onClear={resetSupplierSearch}
+                onOpenChange={(open) => {
+                  if (!open) resetSupplierSearch();
+                }}
                 loading={false}
               >
-                {customers.map((c) => (
+                {(selectedSupplierId &&
+                !customers.some((c) => c._id === selectedSupplierId) &&
+                knownSellersRef.current[selectedSupplierId]
+                  ? [knownSellersRef.current[selectedSupplierId], ...customers]
+                  : customers
+                ).map((c) => (
                   <Option key={c._id} value={c._id} title={c.name || c.phone || c._id}>
                     {c.name || c.phone || c._id}
                   </Option>

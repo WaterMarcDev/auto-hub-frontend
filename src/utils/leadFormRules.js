@@ -20,27 +20,12 @@ export const yearRule = {
     },
 };
 
-// Name (optional): when typed it can't be only spaces, and it is at most
-// LEAD_NAME_MAX_LENGTH characters. Name, Phone and Email are each optional,
-// but at least one is needed to reach the customer. Put
-// dependencies={["phone", "email"]} on the Name Form.Item so this re-checks
-// when those change.
+// Name (required, shown with *): it can't be empty or only spaces, and it
+// is at most LEAD_NAME_MAX_LENGTH characters. Phone and Email are optional.
+// The server checks the same for the CRM forms.
 export const leadNameRules = [
-    {
-        validator: (_, value) =>
-            typeof value === "string" && value.length > 0 && value.trim() === ""
-                ? Promise.reject(new Error("Name cannot be only spaces"))
-                : Promise.resolve(),
-    },
+    { required: true, whitespace: true, message: "Name is required" },
     { max: LEAD_NAME_MAX_LENGTH, message: `Name can be at most ${LEAD_NAME_MAX_LENGTH} characters` },
-    ({ getFieldValue }) => ({
-        validator: (_, value) => {
-            if (typeof value === "string" && value.length > 0 && value.trim() === "") return Promise.resolve(); // shown above
-            return isBlank(value) && isBlank(getFieldValue("phone")) && isBlank(getFieldValue("email"))
-                ? Promise.reject(new Error("Enter a name, phone or email"))
-                : Promise.resolve();
-        },
-    }),
 ];
 
 // Trimmed text with inner spaces collapsed, or undefined when blank (so it

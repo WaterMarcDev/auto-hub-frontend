@@ -94,6 +94,9 @@ const CarIntake = () => {
   const [allowShortVin, setAllowShortVin] = useState(false);   // added by shiva
   const [manualVinMode, setManualVinMode] = useState(false);   // added by shiva
   const [messageApi, contextHolder] = message.useMessage();    // added by shiva
+  // Errors from Next / saving a step share one key, so pressing Next again
+  // replaces the message instead of stacking another copy on the screen.
+  const showStepError = (content) => messageApi.error({ content, key: "car-intake-step-error" });
   const [stepSaveStatus, setStepSaveStatus] = useState({});
   const [validationModalVisible, setValidationModalVisible] = useState(false);
   const [validationErrors, setValidationErrors] = useState([]);
@@ -456,7 +459,7 @@ const CarIntake = () => {
         setStatus(step, "error", serverMsg);
         // The step was NOT saved (e.g. the server rejected a blank field):
         // say so; nextStep() stays on this step.
-        messageApi.error(`Could not save this step: ${serverMsg}`);
+        messageApi.error({ content: `Could not save this step: ${serverMsg}`, key: "car-intake-step-error" });
         return false;
       }
     },
@@ -792,7 +795,7 @@ const CarIntake = () => {
   const getValidationRules = () => ({
     // Step 1: Car Details
     vin: [
-      { required: true, message: "VIN Number is required" },
+      { required: true, whitespace: true, message: "VIN Number is required" },
       { min: 3, message: "VIN must be at least 3 characters" },
     ],
     year: [
@@ -1290,7 +1293,7 @@ const CarIntake = () => {
         const formValue = form.getFieldValue(descriptionField);
         const value = formValue !== undefined ? formValue : formData[descriptionField];
         if (isOnlySpaces(value)) {
-          messageApi.error("Description cannot be only spaces");
+          showStepError("Description cannot be only spaces");
           return;
         }
       }
@@ -1300,7 +1303,7 @@ const CarIntake = () => {
       if (currentStep === 3) {
         const partError = findDiagnosisPartError(formData.diagnosis);
         if (partError) {
-          messageApi.error(partError);
+          showStepError(partError);
           return;
         }
       }
@@ -1308,7 +1311,7 @@ const CarIntake = () => {
       // Step 5: Date of Selling cannot be in the future (the picker blocks
       // future days; this also covers a date typed into the box).
       if (currentStep === 5 && isFutureSellingDate(formData.sellingDate)) {
-        messageApi.error(SELLING_DATE_FUTURE_MESSAGE);
+        showStepError(SELLING_DATE_FUTURE_MESSAGE);
         return;
       }
 
@@ -1603,7 +1606,7 @@ const CarIntake = () => {
         setValidationModalVisible(true);
       } else {
         // Show other errors using message and alert
-        messageApi.error(`Error submitting form: ${error.message}`);   // by shiva
+        showStepError(`Error submitting form: ${error.message}`);   // by shiva
         showAlert("danger", `Error submitting form: ${error.message}`);
       }
     }

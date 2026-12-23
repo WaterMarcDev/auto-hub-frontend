@@ -164,11 +164,10 @@ const JunkCarRequest = (props) => {
             >
                 <Row gutter={[16, 16]}>
                     <Col xs={24} sm={12} md={8}>
-                        {/* Optional; Name, Phone or Email is needed. */}
+                        {/* Required (shown with *); Phone and Email are optional. */}
                         <Form.Item
                             name="name"
                             label="Name"
-                            dependencies={["phone", "email"]}
                             rules={leadNameRules}
                         >
                             <Input placeholder="Enter name" maxLength={LEAD_NAME_MAX_LENGTH} showCount />

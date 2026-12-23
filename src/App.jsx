@@ -9,7 +9,17 @@ import {
 import { AuthProvider } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 import RoleRoute from "./components/RoleRoute";
-import { SCRAP_CAR_ROLES, SCRAP_PURCHASE_ROLES } from "./utils/routeRoles";
+import {
+  ADMIN_MANAGER_ROLES,
+  ADMIN_ROLES,
+  CAR_INTAKE_ROLES,
+  FRONT_DESK_GUIDE_ROLES,
+  FRONT_DESK_ROLES,
+  SCRAPER_GUIDE_ROLES,
+  SCRAP_CAR_ROLES,
+  SCRAP_PURCHASE_ROLES,
+  STAFF_GUIDE_ROLES,
+} from "./utils/routeRoles";
 import Layout from "./components/layout/Layout";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { Spin } from "antd";
@@ -187,9 +197,17 @@ const AuthPlaceholderPage = ({ title }) => {
   );
 };
 
+// Dropdowns, date pickers and tooltips open inside the scrolling page area
+// (.page-content), so they move with their field when the page scrolls and
+// stay under the fixed header instead of floating over other content.
+// Modals, drawers and image previews (no trigger element) stay on <body>.
+const getPopupContainer = (trigger) =>
+  (trigger && trigger.closest && trigger.closest(".page-content")) || document.body;
+
 function App() {
   return (
     <ConfigProvider
+      getPopupContainer={getPopupContainer}
       theme={{
         algorithm: theme.darkAlgorithm,
         token: {
@@ -257,35 +275,27 @@ function App() {
                     >
                       <Routes>
                         <Route path="/" element={<Dashboard2 />} />
-                        <Route
-                          path="/dashboard"
-                          element={
-                            <ErrorBoundary>
+                        <Route path="/dashboard" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><ErrorBoundary>
                               <Dashboard />
-                            </ErrorBoundary>
-                          }
-                        />
-                        <Route path="/make" element={<Make />} />
-                        <Route path="/inventory/parts" element={<ViewPartsPage />} />
-                        <Route path="/model" element={<Model />} />
-                        <Route path="/trim" element={<Trim />} />
-                        <Route path="/inventory/add" element={<AddInventoryPage />} />
-                        <Route path="/element" element={<Element />} />
+                            </ErrorBoundary></RoleRoute>} />
+                        <Route path="/make" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><Make /></RoleRoute>} />
+                        <Route path="/inventory/parts" element={<RoleRoute roles={CAR_INTAKE_ROLES}><ViewPartsPage /></RoleRoute>} />
+                        <Route path="/model" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><Model /></RoleRoute>} />
+                        <Route path="/trim" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><Trim /></RoleRoute>} />
+                        <Route path="/inventory/add" element={<RoleRoute roles={CAR_INTAKE_ROLES}><AddInventoryPage /></RoleRoute>} />
+                        <Route path="/element" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><Element /></RoleRoute>} />
                         <Route path="/element-hub" element={<RoleRoute roles={SCRAP_CAR_ROLES}><ElementHub /></RoleRoute>} />
-                        <Route path="/part" element={<Part />} />
-                        <Route path="/car-intake" element={<CarIntake />} />
+                        <Route path="/part" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><Part /></RoleRoute>} />
+                        <Route path="/car-intake" element={<RoleRoute roles={CAR_INTAKE_ROLES}><CarIntake /></RoleRoute>} />
                         {/* By Shiva */}
-                        <Route path="/part-requests" element={<Requests />} />  
-                        <Route path="/add-part-request" element={<AddPartRequest />} />
-                        <Route path="/inbox" element={<Inbox />} />
-                        <Route path="/junk-car-requests" element={<JunkCarRequests />} />
-                        <Route path="/add-junk-car-request" element={<AddJunkCarRequest />} />
+                        <Route path="/part-requests" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><Requests /></RoleRoute>} />  
+                        <Route path="/add-part-request" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><AddPartRequest /></RoleRoute>} />
+                        <Route path="/inbox" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><Inbox /></RoleRoute>} />
+                        <Route path="/junk-car-requests" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><JunkCarRequests /></RoleRoute>} />
+                        <Route path="/add-junk-car-request" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><AddJunkCarRequest /></RoleRoute>} />
                         {/* end here  */}
 
-                        <Route
-                          path="/car-intake-list"
-                          element={<CarIntakeList />}
-                        />
+                        <Route path="/car-intake-list" element={<RoleRoute roles={CAR_INTAKE_ROLES}><CarIntakeList /></RoleRoute>} />
 
                         {/* ReadyToScrap Route by shiva */}
                         <Route
@@ -295,35 +305,17 @@ function App() {
                         {/* end here */}
                         
                         {/* Keep details on a specific details route, and use /car-intake/:id for edit (reuse form) */}
-                        <Route path="/car-intake/:id" element={<CarIntake />} />
+                        <Route path="/car-intake/:id" element={<RoleRoute roles={CAR_INTAKE_ROLES}><CarIntake /></RoleRoute>} />
                         <Route
                           path="/car-intake/:id/details"
                           element={<CarIntakeDetails />}
                         />
-                        <Route
-                          path="/add-inventory"
-                          element={<PartInventoryAdd />}
-                        />
-                        <Route
-                          path="/inventory-list"
-                          element={<PartInventoryList />}
-                        />
-                        <Route
-                          path="/inventory-master"
-                          element={<PartInventoryMaster />}
-                        />
-                        <Route
-                          path="/sold-products"
-                          element={<SoldProducts />}
-                        />
-                        <Route
-                          path="/inventory-tags"
-                          element={<AssetTags />}
-                        />
-                        <Route
-                          path="/car-inventory"
-                          element={<CarInventoryList />}
-                        />
+                        <Route path="/add-inventory" element={<RoleRoute roles={CAR_INTAKE_ROLES}><PartInventoryAdd /></RoleRoute>} />
+                        <Route path="/inventory-list" element={<RoleRoute roles={CAR_INTAKE_ROLES}><PartInventoryList /></RoleRoute>} />
+                        <Route path="/inventory-master" element={<RoleRoute roles={CAR_INTAKE_ROLES}><PartInventoryMaster /></RoleRoute>} />
+                        <Route path="/sold-products" element={<RoleRoute roles={CAR_INTAKE_ROLES}><SoldProducts /></RoleRoute>} />
+                        <Route path="/inventory-tags" element={<RoleRoute roles={CAR_INTAKE_ROLES}><AssetTags /></RoleRoute>} />
+                        <Route path="/car-inventory" element={<RoleRoute roles={CAR_INTAKE_ROLES}><CarInventoryList /></RoleRoute>} />
                         <Route path="/add-scrap" element={<RoleRoute roles={SCRAP_CAR_ROLES}><AddScrap /></RoleRoute>} />
                         <Route path="/scrap-list" element={<RoleRoute roles={SCRAP_CAR_ROLES}><ScrapList /></RoleRoute>} />
                         {/* Scrap Material Purchase (independent module) */}
@@ -331,68 +323,41 @@ function App() {
                           path="/scrap-purchase"
                           element={<RoleRoute roles={SCRAP_PURCHASE_ROLES}><ScrapPurchase /></RoleRoute>}
                         />
-                        <Route path="/customer/list" element={<CustomerList />} />
-                        <Route
-                          path="/customer/register"
-                          element={<CustomerRegister />}
-                        />
+                        <Route path="/customer/list" element={<RoleRoute roles={FRONT_DESK_ROLES}><CustomerList /></RoleRoute>} />
+                        <Route path="/customer/register" element={<RoleRoute roles={FRONT_DESK_ROLES}><CustomerRegister /></RoleRoute>} />
                         {/* Legacy Routes - redirected to Customer */}
-                        <Route path="/seller/list" element={<CustomerList />} />
-                        <Route
-                          path="/seller/register"
-                          element={<CustomerRegister />}
-                        />
-                        <Route path="/buyer/list" element={<CustomerList />} />
-                        <Route
-                          path="/buyer/register"
-                          element={<CustomerRegister />}
-                        />
-                        <Route
-                          path="/buyer/edit/:id"
-                          element={<CustomerRegister />}
-                        />
-                        <Route path="/waivers" element={<WaiverList />} />
-                        <Route path="/waivers/add" element={<AddWaiver />} />
-                        <Route
-                          path="/waivers/:id"
-                          element={<WaiverDetails />}
-                        />
-                        <Route path="/checkins" element={<CheckedInList />} />
-                        <Route path="/checkins/all" element={<AllCheckins />} />
+                        <Route path="/seller/list" element={<RoleRoute roles={FRONT_DESK_ROLES}><CustomerList /></RoleRoute>} />
+                        <Route path="/seller/register" element={<RoleRoute roles={FRONT_DESK_ROLES}><CustomerRegister /></RoleRoute>} />
+                        <Route path="/buyer/list" element={<RoleRoute roles={FRONT_DESK_ROLES}><CustomerList /></RoleRoute>} />
+                        <Route path="/buyer/register" element={<RoleRoute roles={FRONT_DESK_ROLES}><CustomerRegister /></RoleRoute>} />
+                        <Route path="/buyer/edit/:id" element={<RoleRoute roles={FRONT_DESK_ROLES}><CustomerRegister /></RoleRoute>} />
+                        <Route path="/waivers" element={<RoleRoute roles={FRONT_DESK_ROLES}><WaiverList /></RoleRoute>} />
+                        <Route path="/waivers/add" element={<RoleRoute roles={FRONT_DESK_ROLES}><AddWaiver /></RoleRoute>} />
+                        <Route path="/waivers/:id" element={<RoleRoute roles={FRONT_DESK_ROLES}><WaiverDetails /></RoleRoute>} />
+                        <Route path="/checkins" element={<RoleRoute roles={FRONT_DESK_ROLES}><CheckedInList /></RoleRoute>} />
+                        <Route path="/checkins/all" element={<RoleRoute roles={FRONT_DESK_ROLES}><AllCheckins /></RoleRoute>} />
 
                         {/* Guide Routes */}
-                        <Route
-                          path="/guide/car-intake"
-                          element={<CarIntakeGuide />}
-                        />
-                        <Route
-                          path="/guide/check-in"
-                          element={<CheckInGuide />}
-                        />
-                        <Route path="/guide/admin" element={<AdminGuide />} />
-                        <Route
-                          path="/guide/manager"
-                          element={<ManagerGuide />}
-                        />
-                        <Route
-                          path="/guide/front-desk"
-                          element={<FrontDeskGuide />}
-                        />
-                        <Route path="/guide/staff" element={<StaffGuide />} />
-                        <Route path="/guide/scraper" element={<ScraperGuide />} />
+                        <Route path="/guide/car-intake" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><CarIntakeGuide /></RoleRoute>} />
+                        <Route path="/guide/check-in" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><CheckInGuide /></RoleRoute>} />
+                        <Route path="/guide/admin" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><AdminGuide /></RoleRoute>} />
+                        <Route path="/guide/manager" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><ManagerGuide /></RoleRoute>} />
+                        <Route path="/guide/front-desk" element={<RoleRoute roles={FRONT_DESK_GUIDE_ROLES}><FrontDeskGuide /></RoleRoute>} />
+                        <Route path="/guide/staff" element={<RoleRoute roles={STAFF_GUIDE_ROLES}><StaffGuide /></RoleRoute>} />
+                        <Route path="/guide/scraper" element={<RoleRoute roles={SCRAPER_GUIDE_ROLES}><ScraperGuide /></RoleRoute>} />
 
                         {/* User Management */}
-                        <Route path="/users/list" element={<UserList />} />
-                        <Route path="/users/add" element={<AddUser />} />
-                        <Route path="/users/edit/:id" element={<AddUser />} />
-                        <Route path="/entry-fee" element={<EntryFeeSetting />} />
+                        <Route path="/users/list" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><UserList /></RoleRoute>} />
+                        <Route path="/users/add" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><AddUser /></RoleRoute>} />
+                        <Route path="/users/edit/:id" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><AddUser /></RoleRoute>} />
+                        <Route path="/entry-fee" element={<RoleRoute roles={ADMIN_ROLES}><EntryFeeSetting /></RoleRoute>} />
                         <Route path="/error-codes" element={<ErrorCodes />} />
                         {/* Social & Marketplace Integration Routes */}
-                        <Route path="/marketplace-leads" element={<MarketplaceListings />} />
-                        <Route path="/unified-inbox" element={<UnifiedInbox />} />
-                        <Route path="/orders" element={<Orders />} />
-                        <Route path="/integrations" element={<IntegrationManager />} />
-                        <Route path="/ebay-catalog-sync" element={<EbayCatalogSync />} />
+                        <Route path="/marketplace-leads" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><MarketplaceListings /></RoleRoute>} />
+                        <Route path="/unified-inbox" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><UnifiedInbox /></RoleRoute>} />
+                        <Route path="/orders" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><Orders /></RoleRoute>} />
+                        <Route path="/integrations" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><IntegrationManager /></RoleRoute>} />
+                        <Route path="/ebay-catalog-sync" element={<RoleRoute roles={ADMIN_MANAGER_ROLES}><EbayCatalogSync /></RoleRoute>} />
                         {/* <Route path="/analytics" element={<Analytics />} /> */}
                       </Routes>
                     </Suspense>

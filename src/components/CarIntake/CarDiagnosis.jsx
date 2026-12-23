@@ -373,13 +373,12 @@ const CarDiagnosis = ({ formData, updateFormData, nextStep, prevStep }) => {
     .map((p) => p.key)
     .filter((k) => getPartData(k, "selected") === true);
 
-  const qualityState = (quality) => {
-    const count = selectedPartKeys.filter((k) => getPartData(k, "quality") === quality).length;
-    return {
-      checked: selectedPartKeys.length > 0 && count === selectedPartKeys.length,
-      indeterminate: count > 0 && count < selectedPartKeys.length,
-    };
-  };
+  // Ticked only when every selected part has this quality. No "partly
+  // ticked" state: one Average part among Good ones must not look like
+  // "All Average" (or "All Good") is selected.
+  const qualityChecked = (quality) =>
+    selectedPartKeys.length > 0 &&
+    selectedPartKeys.every((k) => getPartData(k, "quality") === quality);
 
   // Checked: every selected part gets this quality. Unchecked: parts that
   // have this quality are cleared (so all can be deselected again).
@@ -595,12 +594,10 @@ const CarDiagnosis = ({ formData, updateFormData, nextStep, prevStep }) => {
             Select all quality:
           </Text>
           {QUALITY_OPTIONS.map((q) => {
-            const { checked, indeterminate } = qualityState(q);
             return (
               <Checkbox
                 key={q}
-                checked={checked}
-                indeterminate={indeterminate}
+                checked={qualityChecked(q)}
                 disabled={!selectedPartKeys.length}
                 onChange={(e) => setAllQuality(q, e.target.checked)}
                 style={{ color: "white" }}

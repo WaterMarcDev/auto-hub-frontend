@@ -25,6 +25,7 @@ import { displayPhone } from "../../utils/phone";
 import ExportButton from "../../components/ExportButton";
 import { formatExportDate } from "../../utils/exportUtils";
 import { orNA, NOT_AVAILABLE } from "../../utils/display";
+import SignaturePreviewImage from "../../components/SignaturePreviewImage";
 
 // Customer List download (Excel / CSV): one row per customer, "N/A" for
 // anything not provided.
@@ -502,6 +503,7 @@ const CustomerList = () => {
             </Modal>
             <Modal
                 title={"Signature Preview"}
+                destroyOnHidden
                 open={sigModalVisible}
                 footer={null}
                 onCancel={closeSignatureModal}
@@ -510,11 +512,7 @@ const CustomerList = () => {
                 bodyStyle={{ background: "#fff", textAlign: "center" }}
             >
                 {sigModalUrl ? (
-                    <img
-                        src={sigModalUrl}
-                        alt="Signature"
-                        style={{ maxWidth: "100%", maxHeight: "60vh", background: "#fff" }}
-                    />
+                    <SignaturePreviewImage key={sigModalUrl} src={sigModalUrl} />
                 ) : (
                     <div style={{ textAlign: "center" }}>No signature</div>
                 )}
