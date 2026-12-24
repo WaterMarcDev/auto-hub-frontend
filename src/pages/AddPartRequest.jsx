@@ -47,8 +47,7 @@ const AddPartRequest = () => {
     // The CRM form saves only when Submit is pressed (no autosave while
     // typing, so an unfinished request never appears in the list). It is
     // sent with the staff login, so the server applies the CRM rules: Part
-    // Name required; Name (max 15), phone and email optional but at least one
-    // of them needed.
+    // Name and Name required (Name max 15); phone and email optional.
 
     // Added by shiva
     const [parts, setParts] = useState([]);
@@ -171,7 +170,6 @@ const AddPartRequest = () => {
                         <Form.Item
                             label="Name"
                             name="name"
-                            dependencies={["phone", "email"]}
                             rules={leadNameRules}
                         >
                             <Input placeholder="Enter name" maxLength={LEAD_NAME_MAX_LENGTH} showCount />

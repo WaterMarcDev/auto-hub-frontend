@@ -706,34 +706,43 @@ const CarIntakeDetails = () => {
               </Descriptions.Item>
 
               <Descriptions.Item label="Seller Signature" span={2}>
-                {car?.kyc?.seller?.signatureImage ? (
+                {/* The signature drawn in this intake; older intakes (saved
+                    before it was stored) fall back to the seller's own. */}
+                {car?.kyc?.sellerSignature || car?.kyc?.seller?.signatureImage ? (
                   <div
                     style={{
                       padding: 12,
                       backgroundColor: "#f5f5f5",
                       borderRadius: 8,
                       border: "1px solid #d9d9d9",
-                      display: "inline-block",
-                      maxWidth: "100%",
+                      display: "block",
+                      width: "100%",
+                      maxWidth: 424,
                     }}
                   >
                     <Image
-                      src={car.kyc.seller.signatureImage}
+                      src={uploadAPI.getImageUrl(
+                        car.kyc.sellerSignature || car.kyc.seller.signatureImage
+                      )}
                       alt="Seller Signature"
+                      width="100%"
                       style={{
-                        maxWidth: "400px",
                         maxHeight: "150px",
+                        objectFit: "contain",
                         backgroundColor: "white",
                         border: "1px solid #d9d9d9",
                       }}
                       preview={{
                         mask: "View Signature",
                         getContainer: getPreviewContainer,
+                        // The signature is a transparent PNG: show it on
+                        // white, not on the dark preview background.
+                        rootClassName: "signature-image-preview",
                       }}
                     />
                   </div>
                 ) : (
-                  <></>
+                  "N/A"
                 )}
               </Descriptions.Item>
 

@@ -49,6 +49,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
       <Row gutter={24}>
         <Col span={12}>
           <Form.Item
+            validateFirst
             name="vin"
             label={<Text style={{ color: "white" }}>Enter VIN No.</Text>}
             rules={validationRules?.vin || [{ required: true, message: "VIN Number is required" }]}
@@ -67,6 +68,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
         </Col>
         <Col span={12}>
           <Form.Item
+            validateFirst
             name="year"
             label={<Text style={{ color: "white" }}>Year</Text>}
             rules={validationRules?.year || [{ required: true, message: "Year is required" }]}
@@ -90,6 +92,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
       <Row gutter={24}>
         <Col span={12}>
           <Form.Item
+            validateFirst
             name="make"
             label={<Text style={{ color: "white" }}>Make</Text>}
             rules={validationRules?.make || carTextRules("make")}
@@ -109,6 +112,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
         </Col>
         <Col span={12}>
           <Form.Item
+            validateFirst
             name="model"
             label={<Text style={{ color: "white" }}>Model</Text>}
             rules={validationRules?.model || carTextRules("model")}
@@ -130,6 +134,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
       <Row gutter={24}>
         <Col span={12}>
           <Form.Item
+            validateFirst
             name="trim"
             label={<Text style={{ color: "white" }}>Trim</Text>}
             rules={validationRules?.trim || carTextRules("trim")}
@@ -149,6 +154,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
         </Col>
         <Col span={12}>
           <Form.Item
+            validateFirst
             name="color"
             label={<Text style={{ color: "white" }}>Color</Text>}
             rules={validationRules?.color || carTextRules("color")}
@@ -168,6 +174,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
       <Row gutter={24}>
         <Col span={12}>
           <Form.Item
+            validateFirst
             name="bodyClass"
             label={<Text style={{ color: "white" }}>Body Class</Text>}
             rules={validationRules?.bodyClass || carTextRules("bodyClass")}
@@ -187,6 +194,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
         </Col>
         <Col span={12}>
           <Form.Item
+            validateFirst
             name="chassisNo"
             label={<Text style={{ color: "white" }}>Chassis No.</Text>}
             rules={validationRules?.chassisNo || carTextRules("chassisNo")}
@@ -206,6 +214,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
       <Row gutter={24}>
         <Col span={12}>
           <Form.Item
+            validateFirst
             name="engine"
             label={<Text style={{ color: "white" }}>Engine Size</Text>}
             rules={validationRules?.engine || carTextRules("engine")}
@@ -223,6 +232,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
         </Col>
         <Col span={12}>
           <Form.Item
+            validateFirst
             name="engineVariant"
             label={<Text style={{ color: "white" }}>Engine Variant</Text>}
             rules={validationRules?.engineVariant || carTextRules("engineVariant")}
@@ -244,6 +254,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
       <Row gutter={24}>
         <Col span={12}>
           <Form.Item
+            validateFirst
             name="drive"
             label={<Text style={{ color: "white" }}>Drive</Text>}
             rules={validationRules?.drive || [{ required: true, message: "Drive is required" }]}
@@ -279,6 +290,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
         </Col>
         <Col span={12}>
           <Form.Item
+            validateFirst
             name="transmission"
             label={<Text style={{ color: "white" }}>Transmission</Text>}
             rules={validationRules?.transmission || [{ required: true, message: "Transmission is required" }]}
@@ -306,6 +318,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
       <Row gutter={24}>
         <Col span={12}>
           <Form.Item
+            validateFirst
             name="scrapYardName"
             label={<Text style={{ color: "white" }}>Where</Text>}
             rules={validationRules?.scrapYardName || carTextRules("scrapYardName")}
@@ -323,6 +336,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
         </Col>
         <Col span={12}>
           <Form.Item
+            validateFirst
             name="scrapYardLocation"
             label={<Text style={{ color: "white" }}>Location</Text>}
             rules={validationRules?.scrapYardLocation || carTextRules("scrapYardLocation")}
@@ -342,6 +356,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
       <Row gutter={24}>
         <Col span={12}>
           <Form.Item
+            validateFirst
             name="fuelType"
             label={<Text style={{ color: "white" }}>Fuel Type</Text>}
             rules={validationRules?.fuelType || carTextRules("fuelType")}
@@ -363,6 +378,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
           {/* Who pulls the parts from this car. Saved as kyc.pickupType and
               shown in the Car Intake list and details. */}
           <Form.Item
+            validateFirst
             name="pickUpType"
             label={<Text style={{ color: "white" }}>Pull Type</Text>}
             rules={[{ required: true, message: "Please select You Pull or We Pull" }]}
@@ -395,6 +411,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
       <Row gutter={24}>
         <Col span={12}>
           <Form.Item
+            validateFirst
             name="weight"
             label={<Text style={{ color: "white" }}>Weight (lbs)</Text>}
             rules={validationRules?.weight || [{ required: true, message: "Weight is required" }]}
@@ -422,6 +439,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
         </Col>
         <Col span={12}>
           <Form.Item
+            validateFirst
             name="hasKeys"
             label={<Text style={{ color: "white" }}>Keys</Text>}
             rules={[
@@ -451,6 +469,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
         ].map((dim) => (
           <Col xs={24} sm={8} key={dim.name}>
             <Form.Item
+              validateFirst
               name={dim.name}
               label={<Text style={{ color: "white" }}>{dim.label} (optional)</Text>}
               rules={[dimensionRule(dim.label)]}
@@ -473,7 +492,7 @@ const CarDetails = ({ nextStep, vinData, form, validationRules }) => {
       </Row>
       <Row>
         <Col span={24}>
-          <Form.Item rules={[descriptionRule, noOnlySpacesRule()]}
+          <Form.Item validateFirst rules={[descriptionRule, noOnlySpacesRule()]}
             name="description"
             label={<Text style={{ color: "white" }}>Description</Text>}
           >

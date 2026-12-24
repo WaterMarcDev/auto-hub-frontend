@@ -201,6 +201,19 @@ export async function canvasToFileWithin(canvas, name = "image.jpg", maxBytes = 
   return file; // the size check after this still reports it, as before
 }
 
+// An enhanced photo is saved as "<name>-enhanced.jpg" (the server turns
+// "-" into "_" in the stored file name), so a photo can be recognised as
+// enhanced from its name or URL, also after an intake is reopened.
+const ENHANCED_NAME = /[-_]enhanced(\.[a-z0-9]+)?$/i;
+
+/** File name for the enhanced version of `name` ("car.png" -> "car-enhanced"). */
+export const enhancedFileName = (name) =>
+  `${String(name || "image").replace(/\.[^.]+$/, "").replace(/[-_]enhanced$/i, "") || "image"}-enhanced`;
+
+/** True when any of the given names / URLs is an enhanced photo. */
+export const isEnhancedImage = (...names) =>
+  names.some((n) => n && ENHANCED_NAME.test(String(n).split(/[?#]/)[0]));
+
 /**
  * Enhances an image URL and resolves to a JPEG File (at most 5 MB), ready
  * to upload.

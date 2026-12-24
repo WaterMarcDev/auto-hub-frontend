@@ -45,6 +45,23 @@ body {
   padding-top: 80px;
   padding-bottom: 20px;
   /* end here */
+
+  /* Dropdowns open inside this area (App.jsx getPopupContainer): they are
+     placed relative to it, scroll with it and stay under the fixed header. */
+  position: relative;
+  z-index: 0;
+
+  /* End the scroll area at the top of the fixed footer (60px, app-dark.css
+     .footer): page content is no longer hidden behind the footer, and an
+     open dropdown is cut off there (and flips up) instead of covering the
+     footer and running off the screen. */
+  margin-bottom: 60px;
+}
+
+@media print {
+  .page-content {
+    margin-bottom: 0;
+  }
 }
 
 /* Add proper spacing to content area */
@@ -319,4 +336,10 @@ textarea {
 .ant-form-item-has-error :is(.intake-number-box, .crm-number-box) .ant-input-number,
 .ant-form-item-has-error :is(.intake-number-box, .crm-number-box) .ant-input-number-group-addon {
   border-color: #ff4d4f !important;
+}
+
+/* Signature preview: signatures are transparent PNGs, so show them on white
+   (black ink is hard to see on the dark preview background). */
+.signature-image-preview .ant-image-preview-img {
+  background-color: #fff;
 }

@@ -1,9 +1,9 @@
 import React, { useState } from "react";
-import { Form, Button, Row, Col, Typography, Space, Image, Input, message } from "antd";
+import { Form, Button, Row, Col, Typography, Space, Image, Input, Tag, message } from "antd";
 import { ArrowLeftOutlined, ArrowRightOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import CameraUpload from "../CameraUpload";
 import { uploadAPI } from "../../utils/api";
-import { enhanceImageToFile } from "../../utils/imageEnhance";
+import { enhanceImageToFile, enhancedFileName, isEnhancedImage } from "../../utils/imageEnhance";
 import { checkImageFile, showImageError, showUploadError } from "../../utils/imageRules";
 import { MAX_DESCRIPTION_LENGTH, descriptionRule, noOnlySpacesRule } from "../../utils/descriptionLimit";
 
@@ -36,7 +36,7 @@ const CarImages = ({ formData, updateFormData, nextStep, prevStep }) => {
     try {
       const file = await enhanceImageToFile(
         uploadAPI.getImageUrl(current.url),
-        `${String(current.name || field).replace(/\.[^.]+$/, "")}-enhanced`
+        enhancedFileName(current.name || field)
       );
       const problem = checkImageFile(file);
       if (problem) {
@@ -107,16 +107,25 @@ const CarImages = ({ formData, updateFormData, nextStep, prevStep }) => {
                   zIndex: 1,
                 }}
               >
-                <Button
-                  type="primary"
-                  size="small"
-                  icon={<ThunderboltOutlined />}
-                  loading={enhancing === field}
-                  disabled={Boolean(enhancing) || formData[field].enhanced}
-                  onClick={() => handleEnhanceImage(field)}
-                >
-                  {formData[field].enhanced ? "Enhanced" : "Enhance"}
-                </Button>
+                {/* Enhance is offered once: not again after enhancing here,
+                    in the Adjust photo step, or when the intake is reopened. */}
+                {formData[field].enhanced ||
+                isEnhancedImage(formData[field].name, formData[field].url) ? (
+                  <Tag color="green" style={{ margin: 0, alignSelf: "center" }}>
+                    Enhanced
+                  </Tag>
+                ) : (
+                  <Button
+                    type="primary"
+                    size="small"
+                    icon={<ThunderboltOutlined />}
+                    loading={enhancing === field}
+                    disabled={Boolean(enhancing)}
+                    onClick={() => handleEnhanceImage(field)}
+                  >
+                    Enhance
+                  </Button>
+                )}
                 <Button
                   danger
                   size="small"

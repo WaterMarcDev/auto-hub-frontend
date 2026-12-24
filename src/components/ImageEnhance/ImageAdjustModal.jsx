@@ -17,6 +17,7 @@ import {
   cropCanvas,
   enhanceCanvas,
   canvasToFileWithin,
+  enhancedFileName,
 } from "../../utils/imageEnhance";
 
 const { Text } = Typography;
@@ -193,7 +194,14 @@ const ImageAdjustModal = ({ file, onDone, onCancel }) => {
     setError(null);
     try {
       const unchanged = !enhanced && rotation === 0 && crop === FULL;
-      const out = unchanged ? file : await canvasToFileWithin(enhanced?.canvas || croppedCanvas(), file.name);
+      // An enhanced photo is named "...-enhanced", so the Enhance button is
+      // not offered again once it is uploaded.
+      const out = unchanged
+        ? file
+        : await canvasToFileWithin(
+            enhanced?.canvas || croppedCanvas(),
+            enhanced ? enhancedFileName(file.name) : file.name
+          );
       onDone(out);
     } catch (e) {
       setError(e.message || "Could not save this photo");

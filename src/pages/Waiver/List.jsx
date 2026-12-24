@@ -21,6 +21,7 @@ import { cacheManager } from "../../utils/cacheManager";
 import CellText from "../Customer/CellText";
 import { displayPhone } from "../../utils/phone";
 import { SHOW_EXTRA_WAIVER_FIELDS, WAIVER_DATE_FORMAT } from "./CustomerInfoStep";
+import SignaturePreviewImage from "../../components/SignaturePreviewImage";
 
 const { RangePicker } = DatePicker;
 
@@ -453,6 +454,7 @@ const WaiverList = () => {
 
       <Modal
         title={"Signature Preview"}
+        destroyOnHidden
         open={sigModalVisible}
         footer={null}
         onCancel={closeSignatureModal}
@@ -461,11 +463,7 @@ const WaiverList = () => {
         bodyStyle={{ background: "#fff", textAlign: "center" }}
       >
         {sigModalUrl ? (
-          <img
-            src={sigModalUrl}
-            alt="Signature"
-            style={{ maxWidth: "100%", maxHeight: "60vh", background: "#fff" }}
-          />
+          <SignaturePreviewImage key={sigModalUrl} src={sigModalUrl} />
         ) : (
           <div style={{ textAlign: "center" }}>No signature</div>
         )}
