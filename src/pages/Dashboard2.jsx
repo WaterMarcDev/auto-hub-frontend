@@ -254,7 +254,9 @@ const Dashboard2 = () => {
                 title: "Lead Requests",
                 color: "#f97316",
                 onClick: () => {},
-                visible: isAdmin || isManager || isStaff,
+                // Lead Requests: admin, manager (same as Sidebar and the
+                // Part / Junk Car Request pages)
+                visible: isAdmin || isManager,
               },
               //end here
               {
