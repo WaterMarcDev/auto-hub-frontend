@@ -66,7 +66,7 @@ const AutohubRecycling = ({ autohubSlides }) => {
           <b>Mobile : </b>+1 609 758 1919
         </p>
         <p>
-          <b>Email : </b>hello@autohub.express
+          <b>Email : </b>info@veridexsolutions.ai
         </p>
       </div>
     </div>

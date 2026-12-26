@@ -261,8 +261,8 @@ const Login = () => {
                 <div className="mt-5 text-center text-white">
                   <p>
                     © {new Date().getFullYear()} © Copyright Scrap Yard, All
-                    Right Reserverd. Developed by WaterMarc | For Support Email
-                    at : info@watermarc.in
+                    Right Reserverd. Developed by VeriDex | For Support Email
+                    at : info@veridexsolutions.ai
                   </p>
                 </div>
               </div>
