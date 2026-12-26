@@ -18,7 +18,7 @@ const Footer = () => {
             Reserved
           </div>
           <div style={{ background: "transparent", textAlign: "right" }}>
-            Developed by WaterMarc | For Support Email at : info@watermarc.in
+            Developed by VeriDex | For Support Email at : info@veridexsolutions.ai
           </div>
         </div>
       </div>
